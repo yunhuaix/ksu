@@ -1,20 +1,20 @@
 {
-  "version": "1.4.1",
-  "published_at": "2026-12-05T18:05:00+08:00",
-  "notes": "ksu 1.4.1：更新链路专项优化，检查更快、下载更稳、失败后可继续。\n\n检查\n· 8 个更新源并发读取，按版本号选最高的一份，不再被某个慢源拖住\n· 清单请求带时间戳，减少 CDN 缓存旧版本导致的“检测不到更新”\n· 单个源最多等 6 秒\n\n下载\n· 完整包拆成 8 段，多镜像并行下载；某段断流会自动换源重试\n· 镜像不支持 Range 时自动回退单连接\n· 中断后保留分片，重新打开可点「继续下载」，不用从头下 66MB\n· 显示已下载大小、总大小和实时速度\n· 下载前检查磁盘空间\n\n安装与恢复\n· 下载并校验通过后保留本地包，重启后直接「重启并安装」\n· SHA-256 校验失败会清掉坏包，不交给安装流程\n· 更新助手先写启动标记，主程序确认后才退出\n· 覆盖前备份 ksu.exe 和 Engine，失败自动恢复旧版本\n· 安装成功后清理更新缓存和备份\n\n说明\n· ksu 是单文件 WPF 程序，代码变化会改变整个 ksu.exe，因此继续使用完整包，不做 Electron 式 app.asar 小补丁\n· 1.4.0 及更早版本需要手动安装一次 1.4.1",
-  "release_url": "https://github.com/yunhuaix/ksu/releases/tag/v1.4.1",
+  "version": "1.4.2",
+  "published_at": "2026-12-05T19:00:00+08:00",
+  "notes": "ksu 1.4.2：安装界面专项优化。\n\n安装界面\n· 欢迎页改用微软雅黑，标题 16pt、正文 12pt，行距更宽松\n· 安装程序开启高 DPI 感知，高分屏下文字不再发虚\n· 安装页隐藏解压文件列表，只保留总进度条，不再滚动刷屏\n· 安装包压缩从 LZMA solid 改为 zlib，解压更快；安装包会从约 49MB 增大到约 66MB\n\n说明\n· 应用功能和内置更新逻辑不变\n· 1.4.0 及更早版本需要手动安装一次 1.4.2；1.4.1 可以直接在软件内更新\n· 想使用新的安装界面，需要下载 1.4.2 的 Setup 覆盖安装",
+  "release_url": "https://github.com/yunhuaix/ksu/releases/tag/v1.4.2",
   "files": {
     "win64": {
-      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.1/ksu-1.4.1-portable-win-x64.zip",
+      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.2/ksu-1.4.2-portable-win-x64.zip",
       "urls": [
-        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.4.1/ksu-1.4.1-portable-win-x64.zip",
-        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.1/ksu-1.4.1-portable-win-x64.zip",
-        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.4.1/ksu-1.4.1-portable-win-x64.zip",
-        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.1/ksu-1.4.1-portable-win-x64.zip",
-        "https://github.com/yunhuaix/ksu/releases/download/v1.4.1/ksu-1.4.1-portable-win-x64.zip"
+        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.4.2/ksu-1.4.2-portable-win-x64.zip",
+        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.2/ksu-1.4.2-portable-win-x64.zip",
+        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.4.2/ksu-1.4.2-portable-win-x64.zip",
+        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.2/ksu-1.4.2-portable-win-x64.zip",
+        "https://github.com/yunhuaix/ksu/releases/download/v1.4.2/ksu-1.4.2-portable-win-x64.zip"
       ],
-      "size": 68712731,
-      "sha256": "7021b143478ca76732c2223528a5c057bb452002c93ef29c416d8c29a275e19b"
+      "size": 68711592,
+      "sha256": "9d710c4d49127c19d1a2198e4ba9173c64949ec13d14e5e3cd90fbbc50885add"
     }
   }
 }

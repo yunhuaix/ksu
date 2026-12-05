@@ -1,12 +1,14 @@
 ﻿Unicode true
+ManifestDPIAware true
 
 !include "MUI2.nsh"
+!include "WinMessages.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !insertmacro GetSize
 
 !define APP_NAME "ksu"
-!define APP_VERSION "1.4.1"
+!define APP_VERSION "1.4.2"
 !define APP_PUBLISHER "ksu"
 !define APP_EXE "ksu.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ksu"
@@ -17,10 +19,9 @@ InstallDir "$LOCALAPPDATA\Programs\ksu"
 InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
 RequestExecutionLevel user
 BrandingText "${APP_NAME} ${APP_VERSION} · 多线程下载"
-SetCompressor /SOLID lzma
-SetCompressorDictSize 64
+SetCompressor /SOLID zlib
 
-VIProductVersion "1.4.1.0"
+VIProductVersion "1.4.2.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "FileDescription" "${APP_NAME} 安装程序"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
@@ -34,13 +35,15 @@ VIAddVersionKey "LegalCopyright" "© 2026 ksu"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "assets\welcome.bmp"
 
 !define MUI_WELCOMEPAGE_TITLE "欢迎安装 ksu"
-!define MUI_WELCOMEPAGE_TEXT "一个专注速度的 Windows 下载工具：$\r$\n$\r$\n  ·  多连接分段下载，跑满带宽$\r$\n  ·  断点续传，关掉再开也能接着下$\r$\n  ·  GitHub 镜像自动测速、择优加速$\r$\n  ·  可选 aria2-next 引擎，多源下载更快$\r$\n  ·  更新公告、剪贴板监听、托盘常驻$\r$\n$\r$\n安装到当前用户目录，不需要管理员权限。点击“下一步”继续。"
+!define MUI_WELCOMEPAGE_TEXT "一个专注速度的 Windows 下载工具$\r$\n  ·  多连接分段下载，跑满带宽$\r$\n  ·  断点续传，关掉再开也能接着下$\r$\n  ·  GitHub 镜像自动测速、择优加速$\r$\n  ·  可选 aria2-next 引擎，多源下载更快$\r$\n  ·  更新公告、剪贴板监听、托盘常驻$\r$\n$\r$\n安装到当前用户目录，不需要管理员权限。"
 
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "立即启动 ksu"
 
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW WelcomePageShow
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW InstFilesPageShow
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
@@ -48,6 +51,38 @@ VIAddVersionKey "LegalCopyright" "© 2026 ksu"
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+; 欢迎页使用微软雅黑；通过 MUI 的 SHOW 回调设置字体和字号。
+; 16pt 标题 + 12pt 正文，避免高分屏下文字模糊、行距过挤。
+Function WelcomePageShow
+  FindWindow $0 "#32770" "" $HWNDPARENT
+  StrCmp $0 0 done
+
+  GetDlgItem $1 $0 1001
+  StrCmp $1 0 +2
+    CreateFont $2 "Microsoft YaHei" "16" "700"
+    SendMessage $1 ${WM_SETFONT} $2 1
+
+  GetDlgItem $1 $0 1002
+  StrCmp $1 0 done
+    CreateFont $2 "Microsoft YaHei" "12" "400"
+    SendMessage $1 ${WM_SETFONT} $2 1
+
+done:
+FunctionEnd
+
+; 安装页隐藏明细日志和“显示详细信息”按钮，只保留总进度条。
+Function InstFilesPageShow
+  FindWindow $0 "#32770" "" $HWNDPARENT
+  StrCmp $0 0 done
+  GetDlgItem $1 $0 1016
+  StrCmp $1 0 +2
+    ShowWindow $1 ${SW_HIDE}
+  GetDlgItem $1 $0 1027
+  StrCmp $1 0 done
+    ShowWindow $1 ${SW_HIDE}
+done:
+FunctionEnd
 
 Function .onInit
   SetShellVarContext current
@@ -59,6 +94,9 @@ FunctionEnd
 
 Section "主程序" SecMain
   SectionIn RO
+
+  ; 安装页只显示总进度条，不显示滚动的解压文件列表。
+  SetDetailsPrint none
 
   ; 升级安装时先关掉正在运行的新旧版本
   nsExec::Exec 'taskkill /IM ${APP_EXE} /F'
