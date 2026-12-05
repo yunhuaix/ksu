@@ -68,13 +68,12 @@ public sealed class AppUpdateProgress
 public static class AppUpdateService
 {
     private const int CheckTimeoutSeconds = 6;
-    private const int DownloadIdleSeconds = 6;
-    private const int ChunkConcurrency = 16;
-    private const int MaxChunkCount = 16;
-    private const long MinChunkBytes = 2L * 1024 * 1024;
-    private const long MaxChunkBytes = 8L * 1024 * 1024;
+    private const int DownloadIdleSeconds = 30;
+    private const int ChunkConcurrency = 8;
     private const long MultiPartThreshold = 4L * 1024 * 1024;
-    private const long MinChunkBytesPerSecond = 128L * 1024;
+    // 更新包不追求“连接越多越好”：速云的经验是 32–100MB 只开 4 段、100–200MB 开 6 段，
+    // 连接少但每段稳定，反而不容易因为镜像限流而反复停/重试。
+    private const long MinChunkBytesPerSecond = 0;
     private const int ProbeBytes = 256 * 1024;
     private const int ProbeTimeoutSeconds = 3;
 
@@ -548,8 +547,8 @@ public static class AppUpdateService
         if (sources.Count == 0) throw new InvalidOperationException("没有支持 Range 的更新线路");
         var chunkDir = Path.Combine(stagingDir, ".chunks");
         var metaPath = Path.Combine(chunkDir, "meta.json");
-        var chunkSize = Math.Clamp(info.Size / MaxChunkCount, MinChunkBytes, MaxChunkBytes);
-        var count = (int)((info.Size + chunkSize - 1) / chunkSize);
+        var count = ChunkCount(info.Size);
+        var chunkSize = (info.Size + count - 1) / count;
 
         var meta = new ChunkMeta
         {
@@ -855,7 +854,7 @@ public static class AppUpdateService
             written += read;
             state.Add(read, source, attempt, attempts);
 
-            // 长时间只有几十 KB/s 的“假连接”比直接失败更拖时间；让它尽早换线路。
+            // 可选的最低速度保护；更新包默认关闭，避免正常慢速被误判为卡死。
             if (minimumBytesPerSecond > 0 && rateClock.Elapsed.TotalSeconds >= 3)
             {
                 var elapsed = rateClock.Elapsed.TotalSeconds;
@@ -902,6 +901,14 @@ public static class AppUpdateService
             try { if (File.Exists(temp)) File.Delete(temp); } catch { }
             throw;
         }
+    }
+
+    private static int ChunkCount(long total)
+    {
+        if (total >= 200L * 1024 * 1024) return 8;
+        if (total >= 100L * 1024 * 1024) return 6;
+        if (total >= 32L * 1024 * 1024) return 4;
+        return 2;
     }
 
     private static long ChunkLength(long total, long chunkSize, int index, int count)
