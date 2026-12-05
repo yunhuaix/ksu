@@ -73,7 +73,8 @@ public static class AppUpdateService
     private const long MultiPartThreshold = 4L * 1024 * 1024;
     // 更新包不追求“连接越多越好”：速云的经验是 32–100MB 只开 4 段、100–200MB 开 6 段，
     // 连接少但每段稳定，反而不容易因为镜像限流而反复停/重试。
-    private const long MinChunkBytesPerSecond = 0;
+    private const long MinChunkBytesPerSecond = 32L * 1024;
+    private const int MinChunkRateWindowSeconds = 10;
     private const int ProbeBytes = 256 * 1024;
     private const int ProbeTimeoutSeconds = 3;
 
@@ -855,7 +856,7 @@ public static class AppUpdateService
             state.Add(read, source, attempt, attempts);
 
             // 可选的最低速度保护；更新包默认关闭，避免正常慢速被误判为卡死。
-            if (minimumBytesPerSecond > 0 && rateClock.Elapsed.TotalSeconds >= 3)
+            if (minimumBytesPerSecond > 0 && rateClock.Elapsed.TotalSeconds >= MinChunkRateWindowSeconds)
             {
                 var elapsed = rateClock.Elapsed.TotalSeconds;
                 var rate = (written - rateStart) / elapsed;
