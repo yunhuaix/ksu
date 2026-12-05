@@ -1,86 +1,102 @@
 {
-  "version": "1.5.4",
+  "version": "1.5.5",
   "date": "2026-12-05",
-  "notes": "ksu 1.5.4：设置页输入框改用系统原生 TextBox 模板。\n\n设置\n· 下载目录、镜像地址、公告地址输入框不再使用自定义模板\n· 修复输入框内容被裁掉、路径看不见\n· 设置页标题直接显示当前版本\n· 目录为空时自动回填默认下载目录\n\n兼容性\n· 1.5.0–1.5.3 可直接用补丁包更新\n· 1.4.x 及更早版本需要手动安装一次 1.5.4\n· 安装只覆盖程序文件，不动设置、任务记录和已下载文件",
-  "release_url": "https://github.com/yunhuaix/ksu/releases/tag/v1.5.4",
+  "notes": "ksu 1.5.5：更新包下载尾部卡住修复。\n\n更新下载\n· 全量包改为 16 个分片全部并发，不再最后 4 个分片排队\n· 慢速分片 3 秒低于 128KB/s 就切换线路，无数据 6 秒超时\n\n结束阶段\n· 分片合并、SHA-256 校验、解压全部移到后台线程\n· 进度条 100% 后显示「正在合并分片 / 正在校验安装包 / 正在解压安装文件 / 正在准备安装」\n· 界面不会在最后阶段假死\n\n兼容性\n· 1.5.0–1.5.4 可用补丁包更新\n· 1.4.x 及更早版本需要手动安装一次 1.5.5\n· 安装只覆盖程序文件，不动设置、任务记录和已下载文件",
+  "release_url": "https://github.com/yunhuaix/ksu/releases/tag/v1.5.5",
   "files": {
     "win64": {
-      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-portable-win-x64.zip",
+      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-portable-win-x64.zip",
       "urls": [
-        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-portable-win-x64.zip",
-        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-portable-win-x64.zip",
-        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-portable-win-x64.zip",
-        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-portable-win-x64.zip",
-        "https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-portable-win-x64.zip"
+        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-portable-win-x64.zip",
+        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-portable-win-x64.zip",
+        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-portable-win-x64.zip",
+        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-portable-win-x64.zip",
+        "https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-portable-win-x64.zip"
       ],
-      "size": 68979945,
-      "sha256": "95072f65b6b67f8f15e8fdb9769bc9a069056e1c8633d57a6c77d1c15f5f69a7"
+      "size": 68977404,
+      "sha256": "11548b5e9bb3f6fcbe395d7df4f8a631fd04ce15ee51537c2a936e150472be25"
     }
   },
   "patches": [
     {
       "from": "1.5.0",
-      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.0.kspatch",
+      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.0.kspatch",
       "urls": [
-        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.0.kspatch",
-        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.0.kspatch",
-        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.0.kspatch",
-        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.0.kspatch",
-        "https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.0.kspatch"
+        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.0.kspatch",
+        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.0.kspatch",
+        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.0.kspatch",
+        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.0.kspatch",
+        "https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.0.kspatch"
       ],
-      "size": 180693,
-      "sha256": "5dc8da4009f949dbc694186e9c971833ea627806efaf625fa29931effda8a2e9",
+      "size": 182749,
+      "sha256": "212520733253d759ea04f70ab16deefb0d4f4ae9659b1ee60feced9b7c1cdeea",
       "source_sha256": "d1e124b6847487dc2d5ae4f446f968cd05f611ba196b693d3465054ac70cf43c",
-      "target_sha256": "3776f3f97a8d4ce0034c4b53165ca67aaf581dce2305622f15828b7f6e32a723",
-      "target_size": 146498600
+      "target_sha256": "8ed7a80f9f61b5f629826c809cb7d6e117aa4eaa62e6ad86e1179ac28ad4d521",
+      "target_size": 146502696
     },
     {
       "from": "1.5.1",
-      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.1.kspatch",
+      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.1.kspatch",
       "urls": [
-        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.1.kspatch",
-        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.1.kspatch",
-        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.1.kspatch",
-        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.1.kspatch",
-        "https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.1.kspatch"
+        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.1.kspatch",
+        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.1.kspatch",
+        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.1.kspatch",
+        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.1.kspatch",
+        "https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.1.kspatch"
       ],
-      "size": 156485,
-      "sha256": "f33efa229cc65fca5cc3fd942ff03fc91aa565b1c4e4aa880e918f34fb4cae0e",
+      "size": 173820,
+      "sha256": "cc6989b8f414e3bb72d6a2ae3a3ae0973001323cce87f8a31e54bf22d782bcb7",
       "source_sha256": "61168e1e42fac2542328c04507b85805dcdf8842b9f169831d43fb3316718524",
-      "target_sha256": "3776f3f97a8d4ce0034c4b53165ca67aaf581dce2305622f15828b7f6e32a723",
-      "target_size": 146498600
+      "target_sha256": "8ed7a80f9f61b5f629826c809cb7d6e117aa4eaa62e6ad86e1179ac28ad4d521",
+      "target_size": 146502696
     },
     {
       "from": "1.5.2",
-      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.2.kspatch",
+      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.2.kspatch",
       "urls": [
-        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.2.kspatch",
-        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.2.kspatch",
-        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.2.kspatch",
-        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.2.kspatch",
-        "https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.2.kspatch"
+        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.2.kspatch",
+        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.2.kspatch",
+        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.2.kspatch",
+        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.2.kspatch",
+        "https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.2.kspatch"
       ],
-      "size": 156481,
-      "sha256": "4709716e338e998b04d5a2a603fec1ab3faff7d49dcc3a202a9b030183c5255e",
+      "size": 173824,
+      "sha256": "8dc9e5e2ff4c1e40fb32a8ec4b497e7416d4f7e9409cbd99afde360930ffba52",
       "source_sha256": "28b86b292bfd9cb347711ed9824073691af67d1c5bde67279cd1717efe4b1d95",
-      "target_sha256": "3776f3f97a8d4ce0034c4b53165ca67aaf581dce2305622f15828b7f6e32a723",
-      "target_size": 146498600
+      "target_sha256": "8ed7a80f9f61b5f629826c809cb7d6e117aa4eaa62e6ad86e1179ac28ad4d521",
+      "target_size": 146502696
     },
     {
       "from": "1.5.3",
-      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.3.kspatch",
+      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.3.kspatch",
       "urls": [
-        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.3.kspatch",
-        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.3.kspatch",
-        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.3.kspatch",
-        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.3.kspatch",
-        "https://github.com/yunhuaix/ksu/releases/download/v1.5.4/ksu-1.5.4-patch-from-1.5.3.kspatch"
+        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.3.kspatch",
+        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.3.kspatch",
+        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.3.kspatch",
+        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.3.kspatch",
+        "https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.3.kspatch"
       ],
-      "size": 156147,
-      "sha256": "c2676c801de420b36b260e202340f0556d51ff97629b96f30f2590243173953c",
+      "size": 173517,
+      "sha256": "4720e4ab8824d98017be85b4bf3dfdf0189f2f54daa2ae61f07e78b9d28338eb",
       "source_sha256": "874259977b295e6f8d77867a46005ff5b971e09acbde57d6c77bb23dda48ef8d",
-      "target_sha256": "3776f3f97a8d4ce0034c4b53165ca67aaf581dce2305622f15828b7f6e32a723",
-      "target_size": 146498600
+      "target_sha256": "8ed7a80f9f61b5f629826c809cb7d6e117aa4eaa62e6ad86e1179ac28ad4d521",
+      "target_size": 146502696
+    },
+    {
+      "from": "1.5.4",
+      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.4.kspatch",
+      "urls": [
+        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.4.kspatch",
+        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.4.kspatch",
+        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.4.kspatch",
+        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.4.kspatch",
+        "https://github.com/yunhuaix/ksu/releases/download/v1.5.5/ksu-1.5.5-patch-from-1.5.4.kspatch"
+      ],
+      "size": 170894,
+      "sha256": "37d720cf75fbad0b88185de322070d727cb3e7678d2919f2c7aa6f8f48474f61",
+      "source_sha256": "3776f3f97a8d4ce0034c4b53165ca67aaf581dce2305622f15828b7f6e32a723",
+      "target_sha256": "8ed7a80f9f61b5f629826c809cb7d6e117aa4eaa62e6ad86e1179ac28ad4d521",
+      "target_size": 146502696
     }
   ]
 }

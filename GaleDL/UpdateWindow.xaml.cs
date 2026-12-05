@@ -201,6 +201,13 @@ public partial class UpdateWindow : Window
         var progress = new Progress<AppUpdateProgress>(p =>
         {
             DownloadProgress.Value = p.Fraction * 100;
+            if (!string.IsNullOrWhiteSpace(p.Stage))
+            {
+                // 合并、校验、解压都在后台线程做，进度条不再冻结在 100%。
+                StatusText.Text = p.Stage;
+                ProgressText.Text = p.Stage;
+                return;
+            }
             ProgressText.Text = $"{Format.Bytes(p.Received)} / {Format.Bytes(p.Total)} · 当前 {Format.Speed(p.BytesPerSecond)} · 平均 {Format.Speed(p.AverageBytesPerSecond)}";
             if (p.Total > 0 && p.Received > 0)
                 StatusText.Text = usingPatch

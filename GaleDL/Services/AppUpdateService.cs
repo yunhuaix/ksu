@@ -55,6 +55,7 @@ public sealed class AppUpdateProgress
     public double BytesPerSecond { get; init; }
     public double AverageBytesPerSecond { get; init; }
     public string Source { get; init; } = "";
+    public string Stage { get; init; } = "";
     public int Attempt { get; init; }
     public int Attempts { get; init; }
 }
@@ -67,13 +68,13 @@ public sealed class AppUpdateProgress
 public static class AppUpdateService
 {
     private const int CheckTimeoutSeconds = 6;
-    private const int DownloadIdleSeconds = 8;
+    private const int DownloadIdleSeconds = 6;
     private const int ChunkConcurrency = 16;
-    private const int MaxChunkCount = 20;
+    private const int MaxChunkCount = 16;
     private const long MinChunkBytes = 2L * 1024 * 1024;
     private const long MaxChunkBytes = 8L * 1024 * 1024;
     private const long MultiPartThreshold = 4L * 1024 * 1024;
-    private const long MinChunkBytesPerSecond = 32L * 1024;
+    private const long MinChunkBytesPerSecond = 128L * 1024;
     private const int ProbeBytes = 256 * 1024;
     private const int ProbeTimeoutSeconds = 3;
 
@@ -243,13 +244,18 @@ public static class AppUpdateService
             await DownloadPackageAsync(info, stagingDir, progress, ct);
         }
 
-        if (!IsPackageValid(zipPath, info.Size, info.Sha256))
+        ReportStage(progress, info, "正在校验安装包…");
+        if (!await Task.Run(() => IsPackageValid(zipPath, info.Size, info.Sha256), ct))
             throw new InvalidOperationException("更新包校验失败，未写入安装目录");
 
-        CleanupDownloadArtifacts(stagingDir);
-        ExtractPayload(zipPath, stagingDir);
-        WriteReadyMarker(stagingDir, info);
-        CleanupOtherStaging(stagingDir);
+        ReportStage(progress, info, "正在清理临时分片…");
+        await Task.Run(() => CleanupDownloadArtifacts(stagingDir), ct);
+
+        ReportStage(progress, info, "正在解压安装文件…");
+        await Task.Run(() => ExtractPayload(zipPath, stagingDir), ct);
+
+        ReportStage(progress, info, "正在准备安装…");
+        await Task.Run(() => { WriteReadyMarker(stagingDir, info); CleanupOtherStaging(stagingDir); }, ct);
         progress?.Report(CompletedProgress(info, stagingDir));
         return stagingDir;
     }
@@ -282,17 +288,17 @@ public static class AppUpdateService
             await DownloadPatchFileAsync(patch, stagingDir, progress, ct);
         }
 
-        if (!IsPackageValid(patchPath, patch.Size, patch.Sha256))
+        ReportStage(progress, info, "正在校验补丁…");
+        if (!await Task.Run(() => IsPackageValid(patchPath, patch.Size, patch.Sha256), ct))
             throw new InvalidOperationException("补丁包校验失败，未写入安装目录");
 
         var sourceExe = GetCurrentExePath();
         var stagedExe = Path.Combine(stagingDir, "ksu.exe");
+        ReportStage(progress, info, "正在应用补丁…");
         await Task.Run(() => AppPatchService.Apply(patchPath, sourceExe, stagedExe, patch, ct), ct);
 
-        WriteReadyMarker(stagingDir, info);
-        try { File.Delete(patchPath); } catch { }
-        CleanupDownloadArtifacts(stagingDir);
-        CleanupOtherStaging(stagingDir);
+        ReportStage(progress, info, "正在准备安装…");
+        await Task.Run(() => { WriteReadyMarker(stagingDir, info); try { File.Delete(patchPath); } catch { } CleanupDownloadArtifacts(stagingDir); CleanupOtherStaging(stagingDir); }, ct);
         progress?.Report(CompletedPatchProgress(patch));
         return stagingDir;
     }
@@ -349,6 +355,20 @@ public static class AppUpdateService
         }
     }
 
+    private static void ReportStage(IProgress<AppUpdateProgress>? progress, AppUpdateInfo info, string stage)
+    {
+        progress?.Report(new AppUpdateProgress
+        {
+            Fraction = 1,
+            Received = info.Size,
+            Total = info.Size,
+            Source = "本地处理",
+            Stage = stage,
+            Attempt = 1,
+            Attempts = 1
+        });
+    }
+
     private static AppUpdateProgress CompletedProgress(AppUpdateInfo info, string stagingDir)
         => new()
         {
@@ -402,7 +422,7 @@ public static class AppUpdateService
             try
             {
                 await DownloadSegmentedAsync(info, stagingDir, rangeSources, progress, ct);
-                if (IsPackageValid(Path.Combine(stagingDir, "package.zip"), info.Size, info.Sha256)) return;
+                if (await Task.Run(() => IsPackageValid(Path.Combine(stagingDir, "package.zip"), info.Size, info.Sha256), ct)) return;
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
@@ -419,7 +439,7 @@ public static class AppUpdateService
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
             await DownloadSingleAsync(info, stagingDir, fallbackUrls, progress, ct);
-            if (IsPackageValid(Path.Combine(stagingDir, "package.zip"), info.Size, info.Sha256)) return;
+            if (await Task.Run(() => IsPackageValid(Path.Combine(stagingDir, "package.zip"), info.Size, info.Sha256), ct)) return;
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -595,7 +615,8 @@ public static class AppUpdateService
         }
 
         await Task.WhenAll(tasks);
-        CombineChunks(info, chunkDir, count, chunkSize);
+        ReportStage(progress, info, "正在合并分片…");
+        await Task.Run(() => CombineChunks(info, chunkDir, count, chunkSize), ct);
     }
 
     private static async Task DownloadChunkWithRetryAsync(
