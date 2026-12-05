@@ -111,7 +111,7 @@ public static class UpdateMirrorCatalog
     private static string WithCacheBust(string value)
     {
         var separator = value.Contains('?') ? "&" : "?";
-        return value + separator + "download=1";
+        return value + separator + "ksu=1";
     }
 
     private static bool TryHttps(string? value, out string normalized, out Uri uri)

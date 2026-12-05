@@ -15,8 +15,8 @@
         "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-portable-win-x64.zip",
         "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-portable-win-x64.zip"
       ],
-      "size": 80150696,
-      "sha256": "bd5072bc7f1a73b05d550b38ab31f26927bcb3e05c1673d15f72eda929902899"
+      "size": 80150693,
+      "sha256": "a044fda91cc49cafcee7ec82a2c13e696ecaec9a81d0a84aeb3a5a0ddd658248"
     }
   },
   "patches": [
@@ -32,10 +32,10 @@
         "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.0.kspatch",
         "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.0.kspatch"
       ],
-      "size": 11980755,
-      "sha256": "434a0371ba59ed3d234b042be1ace9952d8ac0c0da4a19869fbbb05a61467ac1",
+      "size": 11980738,
+      "sha256": "94180055b94493ab914d7c7c65ceede73a3907f549206c28a4b225a301bda9f0",
       "source_sha256": "d1e124b6847487dc2d5ae4f446f968cd05f611ba196b693d3465054ac70cf43c",
-      "target_sha256": "923af615ab2ef6f668fe72b91829a5457357a44f58ac5cb2ed2e5dbfca3b403c",
+      "target_sha256": "bc3be975d7a8c550ef4034519e2083a73cbeb2059d4957b82a0b5ec1dbdbc5e5",
       "target_size": 173117192
     },
     {
@@ -50,10 +50,10 @@
         "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.1.kspatch",
         "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.1.kspatch"
       ],
-      "size": 11974896,
-      "sha256": "8df9c75bc14adc6f3eb7ecc3cc9a868305492af40683f70f4a934909e5d502e5",
+      "size": 11974940,
+      "sha256": "278876a4f6522ac7a4ecc831a1ec6ba38b7eba6fc83a59c3548c3da877e23902",
       "source_sha256": "61168e1e42fac2542328c04507b85805dcdf8842b9f169831d43fb3316718524",
-      "target_sha256": "923af615ab2ef6f668fe72b91829a5457357a44f58ac5cb2ed2e5dbfca3b403c",
+      "target_sha256": "bc3be975d7a8c550ef4034519e2083a73cbeb2059d4957b82a0b5ec1dbdbc5e5",
       "target_size": 173117192
     },
     {
@@ -68,10 +68,10 @@
         "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.2.kspatch",
         "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.2.kspatch"
       ],
-      "size": 11974873,
-      "sha256": "8edfbcdae5aac24bfc7f00f8a0d9c82e1c15eb5a541b0854d2cc28e0f378d578",
+      "size": 11974926,
+      "sha256": "1bfa9894a6b4bb4848c3eb988cf003447190828036e54294db8099920a86666e",
       "source_sha256": "28b86b292bfd9cb347711ed9824073691af67d1c5bde67279cd1717efe4b1d95",
-      "target_sha256": "923af615ab2ef6f668fe72b91829a5457357a44f58ac5cb2ed2e5dbfca3b403c",
+      "target_sha256": "bc3be975d7a8c550ef4034519e2083a73cbeb2059d4957b82a0b5ec1dbdbc5e5",
       "target_size": 173117192
     },
     {
@@ -86,10 +86,10 @@
         "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.3.kspatch",
         "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.3.kspatch"
       ],
-      "size": 11974336,
-      "sha256": "60ea1fb5a2e7017fcda45de7cad21d4f038305b4ad8588b36345f1a83111574e",
+      "size": 11974358,
+      "sha256": "23516e2818c44ac6e1e4fdc0c28cbb15c14befdd1c962630fcaca9a14621267c",
       "source_sha256": "874259977b295e6f8d77867a46005ff5b971e09acbde57d6c77bb23dda48ef8d",
-      "target_sha256": "923af615ab2ef6f668fe72b91829a5457357a44f58ac5cb2ed2e5dbfca3b403c",
+      "target_sha256": "bc3be975d7a8c550ef4034519e2083a73cbeb2059d4957b82a0b5ec1dbdbc5e5",
       "target_size": 173117192
     },
     {
@@ -104,10 +104,10 @@
         "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.4.kspatch",
         "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.4.kspatch"
       ],
-      "size": 11973101,
-      "sha256": "c5e6cf86107a71f66c599104538e1dbde854ae51028676dd8a4befee721b0e27",
+      "size": 11973093,
+      "sha256": "a2ce4b915d9c492e43261c226111ffbf49821633b6dd19addbfc974faf66c72f",
       "source_sha256": "3776f3f97a8d4ce0034c4b53165ca67aaf581dce2305622f15828b7f6e32a723",
-      "target_sha256": "923af615ab2ef6f668fe72b91829a5457357a44f58ac5cb2ed2e5dbfca3b403c",
+      "target_sha256": "bc3be975d7a8c550ef4034519e2083a73cbeb2059d4957b82a0b5ec1dbdbc5e5",
       "target_size": 173117192
     },
     {
@@ -122,10 +122,10 @@
         "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.5.kspatch",
         "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.5.kspatch"
       ],
-      "size": 11968281,
-      "sha256": "b41b32a91dee8c158e9f83612f1cf97e9fa064faf0787d723ae026516721240e",
+      "size": 11968391,
+      "sha256": "1001ac878e16337b1aa496fb44f8833b9d3644a75cfdfff0a302f2a860515dd3",
       "source_sha256": "8ed7a80f9f61b5f629826c809cb7d6e117aa4eaa62e6ad86e1179ac28ad4d521",
-      "target_sha256": "923af615ab2ef6f668fe72b91829a5457357a44f58ac5cb2ed2e5dbfca3b403c",
+      "target_sha256": "bc3be975d7a8c550ef4034519e2083a73cbeb2059d4957b82a0b5ec1dbdbc5e5",
       "target_size": 173117192
     },
     {
@@ -140,10 +140,10 @@
         "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.6.kspatch",
         "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.6.kspatch"
       ],
-      "size": 11971543,
-      "sha256": "6fc2c7f6608db591546162f29d317e0c177f04e7e9aa16a45062d33372f4f952",
+      "size": 11971556,
+      "sha256": "ae4387f6fe5eb26ebb7a537727ee4d62200a73ceb176a022ae65b431b8ac2386",
       "source_sha256": "70ddcf3f757f83ac539485102d5e912dc1a8c88749401f927c3968f2b9809ab4",
-      "target_sha256": "923af615ab2ef6f668fe72b91829a5457357a44f58ac5cb2ed2e5dbfca3b403c",
+      "target_sha256": "bc3be975d7a8c550ef4034519e2083a73cbeb2059d4957b82a0b5ec1dbdbc5e5",
       "target_size": 173117192
     },
     {
@@ -158,10 +158,10 @@
         "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.7.kspatch",
         "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.5.7.kspatch"
       ],
-      "size": 11967543,
-      "sha256": "337b5e29a9fc0c9604387def0af8f90b59af7ad72720290eaa2e00b7fee44d0d",
+      "size": 11967618,
+      "sha256": "7b072f63f030cd956d7cb56daf3e26ca3d141dab2e566862baf0e03fe5f605c0",
       "source_sha256": "dcd8e5110805a9591fdf0575b29a26b84cee1dde15a2981ae17b1f5ed5492225",
-      "target_sha256": "923af615ab2ef6f668fe72b91829a5457357a44f58ac5cb2ed2e5dbfca3b403c",
+      "target_sha256": "bc3be975d7a8c550ef4034519e2083a73cbeb2059d4957b82a0b5ec1dbdbc5e5",
       "target_size": 173117192
     },
     {
@@ -176,10 +176,10 @@
         "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.6.0.kspatch",
         "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.6.1/ksu-1.6.1-patch-from-1.6.0.kspatch"
       ],
-      "size": 210044,
-      "sha256": "ee80e73b76e88e0fe9f2326ec30a7b8536d2577f3c0dddfdbcb2704a4bf2561c",
+      "size": 210050,
+      "sha256": "954bf433a41b5589593b2c81b1f9e17a6f9c1e019aab2d74d9aed1f382146513",
       "source_sha256": "a9d1317cfcc34e898cafa0dd04cf6fd566221e4c7bae0b5a18b7f5e312248555",
-      "target_sha256": "923af615ab2ef6f668fe72b91829a5457357a44f58ac5cb2ed2e5dbfca3b403c",
+      "target_sha256": "bc3be975d7a8c550ef4034519e2083a73cbeb2059d4957b82a0b5ec1dbdbc5e5",
       "target_size": 173117192
     }
   ]
