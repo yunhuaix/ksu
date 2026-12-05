@@ -13,13 +13,13 @@ public static class AppInfo
 
     public static readonly string[] DefaultUpdateFeedUrls =
     {
+        "https://github.com/yunhuaix/ksu/releases/latest/download/latest.json",
+        "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/latest/download/latest.json",
         "https://ghfast.top/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://gh-proxy.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://proxy.baguoyuyan.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://api.gitproxy.dev/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://ghproxy.imciel.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
-        "https://fastly.jsdelivr.net/gh/yunhuaix/ksu@main/latest.json",
-        "https://cdn.jsdelivr.net/gh/yunhuaix/ksu@main/latest.json",
         DefaultUpdateFeedUrl
     };
 
