@@ -18,7 +18,8 @@ public static class AppInfo
         "https://proxy.baguoyuyan.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://api.gitproxy.dev/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://ghproxy.imciel.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
-        "https://fastly.jsdelivr.net/gh/yunhuaix/ksu/latest.json",
+        "https://fastly.jsdelivr.net/gh/yunhuaix/ksu@main/latest.json",
+        "https://cdn.jsdelivr.net/gh/yunhuaix/ksu@main/latest.json",
         DefaultUpdateFeedUrl
     };
 

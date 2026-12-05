@@ -142,6 +142,14 @@ public partial class UpdateWindow : Window
     {
         if (_info == null) return;
 
+        var installTarget = GetInstallTarget();
+        if (!string.IsNullOrWhiteSpace(installTarget) && !AppUpdateService.CanWriteTarget(installTarget))
+        {
+            StatusText.Foreground = (Brush)FindResource("DangerBrush");
+            StatusText.Text = "安装目录不可写：请把 ksu 放到有写入权限的目录后再下载，避免下完无法覆盖。";
+            return;
+        }
+
         _cts?.Cancel();
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
@@ -192,6 +200,14 @@ public partial class UpdateWindow : Window
             ActionBtn.IsEnabled = _staging != null ||
                 ActionBtn.Content?.ToString()?.Contains("下载") == true;
         }
+    }
+
+    private static string? GetInstallTarget()
+    {
+        var exe = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exe))
+            exe = Path.Combine(AppContext.BaseDirectory, "ksu.exe");
+        return Path.GetDirectoryName(exe);
     }
 
     private async Task InstallAsync()
