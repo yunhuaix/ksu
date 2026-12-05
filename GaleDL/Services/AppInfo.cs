@@ -6,21 +6,22 @@ namespace GaleDL.Services;
 public static class AppInfo
 {
     public const string Name = "ksu";
-    public const string Tagline = "多线程下载 · GitHub 加速";
+    public const string Tagline = "多线程下载 · 局域网互传";
 
     public const string DefaultUpdateFeedUrl =
         "https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json";
 
     public static readonly string[] DefaultUpdateFeedUrls =
     {
+        // GitHub raw 作为主清单；代理只负责在直连失败时补位。
+        "https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://github.com/yunhuaix/ksu/releases/latest/download/latest.json",
-        "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/latest/download/latest.json",
         "https://ghfast.top/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
-        "https://gh-proxy.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://proxy.baguoyuyan.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
-        "https://api.gitproxy.dev/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
-        "https://ghproxy.imciel.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
-        DefaultUpdateFeedUrl
+        "https://ghm.078465.xyz/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
+        "https://githubproxy.cc/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
+        "https://github-proxy.lixxing.top/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json"
     };
 
     public static string Version
@@ -28,7 +29,7 @@ public static class AppInfo
         get
         {
             var version = Assembly.GetExecutingAssembly().GetName().Version;
-            return version == null ? "1.6.0" : $"{version.Major}.{version.Minor}.{version.Build}";
+            return version == null ? "1.6.1" : $"{version.Major}.{version.Minor}.{version.Build}";
         }
     }
 

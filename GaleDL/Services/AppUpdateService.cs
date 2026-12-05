@@ -69,14 +69,15 @@ public static class AppUpdateService
 {
     private const int CheckTimeoutSeconds = 6;
     private const int DownloadIdleSeconds = 30;
-    private const int ChunkConcurrency = 8;
-    private const long MultiPartThreshold = 4L * 1024 * 1024;
-    // 更新包不追求“连接越多越好”：速云的经验是 32–100MB 只开 4 段、100–200MB 开 6 段，
-    // 连接少但每段稳定，反而不容易因为镜像限流而反复停/重试。
+    private const int ChunkConcurrency = 16;
+    private const long MultiPartThreshold = 8L * 1024 * 1024;
+    // 更新包不追求“连接越多越好”：32–64MB 4 段、64–100MB 6 段、100–200MB 8 段、200MB 以上 16 段。
     private const long MinChunkBytesPerSecond = 32L * 1024;
     private const int MinChunkRateWindowSeconds = 10;
-    private const int ProbeBytes = 256 * 1024;
-    private const int ProbeTimeoutSeconds = 3;
+    // 512KB 才能看出代理是否在首包后限速；128KB 太容易把 TCP 冷启动误判成快。
+    private const int ProbeBytes = 512 * 1024;
+    private const int ProbeMinBytes = 256 * 1024;
+    private const int ProbeTimeoutSeconds = 6;
 
     private static readonly HttpClient Http = CreateClient(TimeSpan.FromSeconds(CheckTimeoutSeconds));
     private static readonly HttpClient DownloadHttp = CreateClient(Timeout.InfiniteTimeSpan);
@@ -117,7 +118,7 @@ public static class AppUpdateService
             ? AppInfo.DefaultUpdateFeedUrls
             : new[] { feedUrl.Trim() };
 
-        var results = await Task.WhenAll(feeds.Select(feed => CheckOneAsync(feed, ct)));
+        var results = await CheckManyAsync(feeds, ct);
         var valid = results
             .Where(x => x.Info != null)
             .OrderByDescending(x => VersionOf(x.Info!.Version))
@@ -135,6 +136,63 @@ public static class AppUpdateService
         var error = results.Select(x => x.Error)
             .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
         return new AppUpdateCheck { Error = error ?? "没有可用的更新源" };
+    }
+
+    /// <summary>
+    /// 同时请求多条清单；拿到首个有效结果后只再等 2 秒收集可能的更高版本，
+    /// 避免被一个挂掉的代理拖到 6 秒。总预算 9 秒。
+    /// </summary>
+    private static async Task<List<AppUpdateCheck>> CheckManyAsync(
+        IReadOnlyList<string> feeds,
+        CancellationToken ct)
+    {
+        var results = new List<AppUpdateCheck>();
+        using var raceCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var pending = feeds
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(feed => CheckOneAsync(feed, raceCts.Token))
+            .ToList();
+
+        var firstValidAt = DateTimeOffset.MinValue;
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(9);
+        try
+        {
+            while (pending.Count > 0)
+            {
+                var remaining = deadline - DateTimeOffset.UtcNow;
+                if (remaining <= TimeSpan.Zero) break;
+
+                var delay = Task.Delay(remaining, ct);
+                var completed = await Task.WhenAny(pending.Cast<Task>().Append(delay));
+                if (completed == delay) break;
+
+                var task = (Task<AppUpdateCheck>)completed;
+                pending.Remove(task);
+                try
+                {
+                    var result = await task;
+                    results.Add(result);
+                    if (result.Info == null) continue;
+                    if (firstValidAt == DateTimeOffset.MinValue)
+                        firstValidAt = DateTimeOffset.UtcNow;
+                    if (DateTimeOffset.UtcNow - firstValidAt >= TimeSpan.FromSeconds(2))
+                        break;
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    // 单条清单自己的 6 秒超时由 CheckOneAsync 转成错误结果；这里是并发取消。
+                }
+            }
+        }
+        finally
+        {
+            raceCts.Cancel();
+            foreach (var task in pending)
+                _ = task.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+        }
+
+        return results;
     }
 
     private static async Task<AppUpdateCheck> CheckOneAsync(string feed, CancellationToken outerCt)
@@ -328,11 +386,7 @@ public static class AppUpdateService
         IProgress<AppUpdateProgress>? progress,
         CancellationToken ct)
     {
-        var urls = patch.AllUrls()
-            .Select(x => x.Trim())
-            .Where(x => Uri.TryCreate(x, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var urls = UpdateMirrorCatalog.Expand(patch.AllUrls()).ToList();
         if (urls.Count == 0) throw new InvalidOperationException("补丁清单没有可用的 HTTPS 下载地址");
 
         var partPath = Path.Combine(stagingDir, "patch.kspatch.part");
@@ -407,15 +461,11 @@ public static class AppUpdateService
         IProgress<AppUpdateProgress>? progress,
         CancellationToken ct)
     {
-        var urls = info.AllUrls()
-            .Select(x => x.Trim())
-            .Where(x => Uri.TryCreate(x, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var urls = UpdateMirrorCatalog.Expand(info.AllUrls()).ToList();
         if (urls.Count == 0) throw new InvalidOperationException("更新清单没有可用的 HTTPS 下载地址");
 
         Exception? lastError = null;
-        var sources = await ProbeSourcesAsync(urls, ct);
+        var sources = await ProbeSourcesAsync(urls, info.Size, ct);
         var rangeSources = sources.Where(x => x.SupportsRange).ToList();
         if (info.Size >= MultiPartThreshold && rangeSources.Count > 0)
         {
@@ -460,9 +510,12 @@ public static class AppUpdateService
         public double LatencySeconds { get; init; }
     }
 
-    private static async Task<List<DownloadSource>> ProbeSourcesAsync(IReadOnlyList<string> urls, CancellationToken ct)
+    private static async Task<List<DownloadSource>> ProbeSourcesAsync(
+        IReadOnlyList<string> urls,
+        long expectedTotal,
+        CancellationToken ct)
     {
-        var results = await Task.WhenAll(urls.Select(url => ProbeSourceAsync(url, ct)));
+        var results = await Task.WhenAll(urls.Select(url => ProbeSourceAsync(url, expectedTotal, ct)));
         return results.Where(x => x != null)
             .Select(x => x!)
             .OrderByDescending(x => x.BytesPerSecond)
@@ -470,36 +523,39 @@ public static class AppUpdateService
             .ToList();
     }
 
-    private static async Task<DownloadSource?> ProbeSourceAsync(string url, CancellationToken ct)
+    private static async Task<DownloadSource?> ProbeSourceAsync(string url, long expectedTotal, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(ProbeTimeoutSeconds));
         var clock = Stopwatch.StartNew();
+        var probeLength = (int)Math.Min(ProbeBytes, Math.Max(1, expectedTotal));
         try
         {
-            using var request = NewRequest(url, 0, ProbeBytes - 1);
+            using var request = NewRequest(url, 0, probeLength - 1);
             using var response = await DownloadHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             EnsureHttpsRedirect(response);
-            if (response.StatusCode == HttpStatusCode.OK)
-                return new DownloadSource { Url = url, SupportsRange = false, LatencySeconds = clock.Elapsed.TotalSeconds };
+
+            // 200 往往意味着代理返回了错误页，或者根本不支持 Range；不能作为分段源。
             if (response.StatusCode != HttpStatusCode.PartialContent)
                 return null;
 
             var contentRange = response.Content.Headers.ContentRange;
-            if (contentRange?.From != 0)
+            if (contentRange?.From != 0 || contentRange.Length != probeLength ||
+                contentRange.To != probeLength - 1 ||
+                (expectedTotal > 0 && contentRange.Length != expectedTotal))
                 return null;
 
             await using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
             var buffer = new byte[64 * 1024];
             long read = 0;
             double firstByte = 0;
-            while (read < ProbeBytes)
+            while (read < probeLength)
             {
                 int count;
                 try
                 {
                     count = await input.ReadAsync(
-                        buffer.AsMemory(0, (int)Math.Min(buffer.Length, ProbeBytes - read)), timeout.Token);
+                        buffer.AsMemory(0, (int)Math.Min(buffer.Length, probeLength - read)), timeout.Token);
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
@@ -511,7 +567,7 @@ public static class AppUpdateService
                 read += count;
             }
 
-            if (read < 64 * 1024) return null;
+            if (read < Math.Min(ProbeMinBytes, probeLength)) return null;
             var seconds = Math.Max(clock.Elapsed.TotalSeconds - firstByte, 0.05);
             return new DownloadSource
             {
@@ -595,26 +651,54 @@ public static class AppUpdateService
         using var state = new ProgressState(info.Size, received, progress);
         var primarySources = SelectPrimarySources(sources);
         using var semaphore = new SemaphoreSlim(Math.Min(ChunkConcurrency, count));
+        // 任一分片重试耗尽后立刻取消其他分片，避免一个坏段拖住整批连接；
+        // 已完成的分片保留，下一次仍可从断点继续。
+        using var chunkCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var chunkToken = chunkCts.Token;
         var tasks = new List<Task>(count);
         for (var i = 0; i < count; i++)
         {
             var index = i;
             tasks.Add(Task.Run(async () =>
             {
-                await semaphore.WaitAsync(ct);
                 try
                 {
-                    await DownloadChunkWithRetryAsync(info, chunkDir, primarySources, sources, index,
-                        chunkSize, count, state, ct);
+                    await semaphore.WaitAsync(chunkToken);
+                    try
+                    {
+                        await DownloadChunkWithRetryAsync(info, chunkDir, primarySources, sources, index,
+                            chunkSize, count, state, chunkToken);
+                    }
+                    finally
+                    {
+                        semaphore.Release();
+                    }
                 }
-                finally
+                catch
                 {
-                    semaphore.Release();
+                    chunkCts.Cancel();
+                    throw;
                 }
-            }, ct));
+            }, chunkToken));
         }
 
-        await Task.WhenAll(tasks);
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 用户主动暂停/关闭：保持断点，交给上层按取消处理。
+            chunkCts.Cancel();
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // 单个分片重试耗尽导致的内部取消不能当成用户取消，
+            // 包装成普通失败，让上层回退到单连接并保留已下载分片。
+            chunkCts.Cancel();
+            throw new IOException("分段下载失败，正在切换备用线路", ex);
+        }
         ReportStage(progress, info, "正在合并分片…");
         await Task.Run(() => CombineChunks(info, chunkDir, count, chunkSize), ct);
     }
@@ -906,10 +990,12 @@ public static class AppUpdateService
 
     private static int ChunkCount(long total)
     {
-        if (total >= 200L * 1024 * 1024) return 8;
-        if (total >= 100L * 1024 * 1024) return 6;
+        if (total >= 200L * 1024 * 1024) return 16;
+        if (total >= 100L * 1024 * 1024) return 8;
+        if (total >= 64L * 1024 * 1024) return 6;
         if (total >= 32L * 1024 * 1024) return 4;
-        return 2;
+        if (total >= 8L * 1024 * 1024) return 2;
+        return 1;
     }
 
     private static long ChunkLength(long total, long chunkSize, int index, int count)
