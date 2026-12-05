@@ -23,7 +23,10 @@ public partial class SettingsWindow : Window
         if (Height > MaxHeight) Height = MaxHeight;
 
         VersionText.Text = AppInfo.Name + " " + AppInfo.DisplayVersion;
-        DirBox.Text = draft.DownloadDir;
+        // 旧配置或外部工具可能把目录写成空串；设置页始终回填默认目录，避免显示成空白。
+        DirBox.Text = string.IsNullOrWhiteSpace(draft.DownloadDir)
+            ? ConfigStore.DefaultDownloadDir()
+            : draft.DownloadDir;
 
         var threadButton = draft.ThreadsPerTask switch
         {
