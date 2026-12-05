@@ -28,7 +28,7 @@ public static class AppInfo
         get
         {
             var version = Assembly.GetExecutingAssembly().GetName().Version;
-            return version == null ? "1.5.3" : $"{version.Major}.{version.Minor}.{version.Build}";
+            return version == null ? "1.5.4" : $"{version.Major}.{version.Minor}.{version.Build}";
         }
     }
 

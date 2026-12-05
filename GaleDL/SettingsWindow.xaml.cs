@@ -23,10 +23,12 @@ public partial class SettingsWindow : Window
         if (Height > MaxHeight) Height = MaxHeight;
 
         VersionText.Text = AppInfo.Name + " " + AppInfo.DisplayVersion;
+        TitleVersionText.Text = AppInfo.Name + " " + AppInfo.DisplayVersion + " · 下载与公告";
         // 旧配置或外部工具可能把目录写成空串；设置页始终回填默认目录，避免显示成空白。
         DirBox.Text = string.IsNullOrWhiteSpace(draft.DownloadDir)
             ? ConfigStore.DefaultDownloadDir()
             : draft.DownloadDir;
+        RefreshDirPathText();
 
         var threadButton = draft.ThreadsPerTask switch
         {
@@ -83,8 +85,16 @@ public partial class SettingsWindow : Window
         };
         if (Directory.Exists(DirBox.Text)) dialog.SelectedPath = DirBox.Text;
         if (dialog.ShowDialog() == Forms.DialogResult.OK)
+        {
             DirBox.Text = dialog.SelectedPath;
+            RefreshDirPathText();
+        }
     }
+
+    private void RefreshDirPathText()
+        => DirPathText.Text = string.IsNullOrWhiteSpace(DirBox.Text)
+            ? "当前目录：未设置（保存时会使用默认目录）"
+            : "当前目录：" + DirBox.Text;
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
