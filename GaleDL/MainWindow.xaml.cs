@@ -90,6 +90,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             RefreshNoticeDot();
+            _ = CheckAppUpdateAsync();
             await CheckUpdateAsync();
         };
 
@@ -756,6 +757,39 @@ public partial class MainWindow : Window
         }
         ConfigStore.SaveTasks(_tasks);
         ConfigStore.SaveSettings(_settings);
+    }
+
+    // ================= 软件更新 =================
+
+    private async Task CheckAppUpdateAsync()
+    {
+        try
+        {
+            var result = await AppUpdateService.CheckAsync(null, _updateCts.Token);
+            if (result.Info == null || !result.HasUpdate) return;
+
+            UpdateDot.Visibility = Visibility.Visible;
+            UpdateBtn.ToolTip = $"发现新版本 v{result.Info.Version}";
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
+
+    private void Update_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new UpdateWindow { Owner = this };
+        window.ShowDialog();
+
+        UpdateDot.Visibility = Visibility.Collapsed;
+        UpdateBtn.ToolTip = "检查软件更新";
+        _ = CheckAppUpdateAsync();
+    }
+
+    /// <summary>更新助手已启动，强制退出主程序，避免被“关闭到托盘”拦住。</summary>
+    public void ExitForUpdate()
+    {
+        _reallyExit = true;
+        Close();
     }
 
     // ================= 更新公告 =================

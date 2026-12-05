@@ -64,6 +64,12 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private void OpenUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new UpdateWindow { Owner = this };
+        window.ShowDialog();
+    }
+
     private void Browse_Click(object sender, RoutedEventArgs e)
     {
         using var dialog = new Forms.FolderBrowserDialog

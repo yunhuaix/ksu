@@ -8,12 +8,22 @@ public static class AppInfo
     public const string Name = "ksu";
     public const string Tagline = "多线程下载 · GitHub 加速";
 
+    public const string DefaultUpdateFeedUrl =
+        "https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json";
+
+    public static readonly string[] DefaultUpdateFeedUrls =
+    {
+        "https://ghfast.top/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
+        DefaultUpdateFeedUrl
+    };
+
     public static string Version
     {
         get
         {
             var version = Assembly.GetExecutingAssembly().GetName().Version;
-            return version == null ? "1.3.0" : $"{version.Major}.{version.Minor}.{version.Build}";
+            return version == null ? "1.4.0" : $"{version.Major}.{version.Minor}.{version.Build}";
         }
     }
 

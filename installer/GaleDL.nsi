@@ -6,7 +6,7 @@
 !insertmacro GetSize
 
 !define APP_NAME "ksu"
-!define APP_VERSION "1.3.0"
+!define APP_VERSION "1.4.0"
 !define APP_PUBLISHER "ksu"
 !define APP_EXE "ksu.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ksu"
@@ -20,7 +20,7 @@ BrandingText "${APP_NAME} ${APP_VERSION} · 多线程下载"
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
 
-VIProductVersion "1.3.0.0"
+VIProductVersion "1.4.0.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "FileDescription" "${APP_NAME} 安装程序"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
@@ -123,6 +123,7 @@ Section "Uninstall"
   keepData:
 
   RMDir /r "$LOCALAPPDATA\GaleDL"
+  RMDir /r "$TEMP\ksu-update"
   DeleteRegKey HKCU "${UNINST_KEY}"
   RMDir "$INSTDIR"
 SectionEnd

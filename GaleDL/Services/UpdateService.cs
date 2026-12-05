@@ -48,27 +48,36 @@ public static class UpdateService
 
     public static async Task<UpdateCheckResult> CheckAsync(string? feedUrl, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(feedUrl))
-            return new UpdateCheckResult();
+        var feeds = string.IsNullOrWhiteSpace(feedUrl)
+            ? AppInfo.DefaultUpdateFeedUrls
+            : new[] { feedUrl.Trim() };
 
-        try
+        Exception? lastError = null;
+        foreach (var feed in feeds)
         {
-            var text = await Http.GetStringAsync(feedUrl.Trim(), ct);
-            var remote = Parse(text);
-            if (remote == null)
-                return new UpdateCheckResult { Error = "公告地址返回的内容无法识别" };
+            if (!Uri.TryCreate(feed, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            {
+                lastError = new InvalidOperationException("公告地址必须是 HTTPS");
+                continue;
+            }
 
-            bool newer = IsNewer(remote.Version, AppInfo.Version);
-            return new UpdateCheckResult { Remote = remote, HasUpdate = newer };
+            try
+            {
+                var text = await Http.GetStringAsync(uri, ct);
+                var remote = Parse(text);
+                if (remote == null) continue;
+
+                bool newer = IsNewer(remote.Version, AppInfo.Version);
+                return new UpdateCheckResult { Remote = remote, HasUpdate = newer };
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                lastError = ex;
+            }
         }
-        catch (OperationCanceledException)
-        {
-            return new UpdateCheckResult { Error = "检查更新超时" };
-        }
-        catch (Exception ex)
-        {
-            return new UpdateCheckResult { Error = ex.Message };
-        }
+
+        return new UpdateCheckResult { Error = lastError?.Message ?? "公告地址返回的内容无法识别" };
     }
 
     public static List<AnnouncementItem> Merge(IReadOnlyList<AnnouncementItem> local, AnnouncementItem? remote)
@@ -135,8 +144,12 @@ public static class UpdateService
             {
                 Version = (root.TryGetProperty("version", out var v) ? v.GetString() ?? "" : "").Trim().TrimStart('v', 'V'),
                 Title = root.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "",
-                Date = root.TryGetProperty("date", out var d) ? d.GetString() ?? "" : "",
-                Url = root.TryGetProperty("url", out var u) ? u.GetString() ?? "" : ""
+                Date = root.TryGetProperty("date", out var d)
+                    ? d.GetString() ?? ""
+                    : (root.TryGetProperty("published_at", out var pa) ? (pa.GetString() ?? "").Split('T')[0] : ""),
+                Url = root.TryGetProperty("release_url", out var ru)
+                    ? ru.GetString() ?? ""
+                    : (root.TryGetProperty("url", out var u) ? u.GetString() ?? "" : "")
             };
             if (root.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
             {

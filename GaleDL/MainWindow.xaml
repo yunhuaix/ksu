@@ -64,6 +64,13 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center">
                     <Grid Margin="0,0,8,0" VerticalAlignment="Center">
+                        <Button x:Name="UpdateBtn" Content="更新" Style="{StaticResource GhostButton}"
+                                FontSize="11.5" Padding="12,6" Click="Update_Click" ToolTip="检查软件更新" />
+                        <Ellipse x:Name="UpdateDot" Width="7" Height="7" Fill="#EF4444"
+                                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,3,0"
+                                 Visibility="Collapsed" IsHitTestVisible="False" />
+                    </Grid>
+                    <Grid Margin="0,0,8,0" VerticalAlignment="Center">
                         <Button x:Name="NoticeBtn" Content="公告" Style="{StaticResource GhostButton}"
                                 FontSize="11.5" Padding="12,6" Click="Notice_Click" ToolTip="更新公告" />
                         <Ellipse x:Name="NoticeDot" Width="7" Height="7" Fill="#EF4444"
@@ -229,7 +236,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="打开下载目录" Style="{StaticResource GhostButton}" FontSize="11.5" Padding="12,5"
                             Click="OpenDownloadDir_Click" />
-                    <TextBlock x:Name="VersionText" Text="v1.3.0" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}"
+                    <TextBlock x:Name="VersionText" Text="v1.4.0" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}"
                                Margin="14,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>

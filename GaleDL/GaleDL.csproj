@@ -10,13 +10,14 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>ksu</AssemblyName>
     <RootNamespace>GaleDL</RootNamespace>
-    <Version>1.3.0</Version>
-    <AssemblyVersion>1.3.0.0</AssemblyVersion>
-    <FileVersion>1.3.0.0</FileVersion>
+    <Version>1.4.0</Version>
+    <AssemblyVersion>1.4.0.0</AssemblyVersion>
+    <FileVersion>1.4.0.0</FileVersion>
     <Product>ksu</Product>
     <AssemblyTitle>ksu</AssemblyTitle>
     <Description>ksu 多线程下载器，支持 GitHub 镜像加速与可选 aria2-next 引擎</Description>
     <Company>ksu</Company>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Copyright>© 2026 ksu</Copyright>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

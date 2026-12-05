@@ -139,13 +139,29 @@
                     </StackPanel>
                 </Border>
 
+                <TextBlock Text="软件更新" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource Section}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="检查并安装新版本" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock Text="从 GitHub 读取 latest.json，展示本次优化内容；下载后校验 SHA-256，重启自动覆盖。" Style="{StaticResource Hint}" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="检查更新" Style="{StaticResource GhostButton}" Padding="16,9"
+                                Margin="16,0,0,0" VerticalAlignment="Center" Click="OpenUpdate_Click" />
+                    </Grid>
+                </Border>
+
                 <TextBlock Text="更新公告" Style="{StaticResource SectionTitle}" />
                 <Border Style="{StaticResource Section}">
                     <StackPanel>
                         <TextBlock Text="远程公告地址（可留空）" Style="{StaticResource FieldLabel}" />
                         <TextBox x:Name="UpdateBox" Style="{StaticResource DarkTextBox}" Height="40" VerticalContentAlignment="Center"
                                  ToolTip="支持简单 JSON 或 GitHub Releases API" />
-                        <TextBlock Text="留空时只显示内置公告。可填 GitHub Releases API（如 https://api.github.com/repos/用户/仓库/releases/latest）或自定义 JSON。" Style="{StaticResource Hint}" />
+                        <TextBlock Text="留空时使用内置 GitHub 更新源；也可填自定义 JSON 或 GitHub Releases API。" Style="{StaticResource Hint}" />
                     </StackPanel>
                 </Border>
 
@@ -157,7 +173,7 @@
         <!-- 底部按钮 -->
         <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
             <Grid Margin="26,0">
-                <TextBlock x:Name="VersionText" Text="ksu v1.3.0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="VersionText" Text="ksu v1.4.0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="取消" Style="{StaticResource GhostButton}" Padding="22,9" Click="Cancel_Click" />
                     <Button Content="保存" Width="108" Height="40" Style="{StaticResource PrimaryButton}"
