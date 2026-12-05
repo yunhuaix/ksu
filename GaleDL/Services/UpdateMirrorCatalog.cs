@@ -41,7 +41,12 @@ public static class UpdateMirrorCatalog
         void AddProxies(string direct)
         {
             foreach (var prefix in ProxyPrefixes)
-                Add(prefix + direct);
+            {
+                var proxied = prefix + direct;
+                Add(proxied);
+                // 代理会缓存 404；加一个只对代理生效的查询串，碰到旧缓存时仍有机会命中。
+                Add(WithCacheBust(proxied));
+            }
         }
 
         foreach (var raw in rawUrls ?? Enumerable.Empty<string>())
@@ -101,6 +106,12 @@ public static class UpdateMirrorCatalog
             return !TryHttps(rest, out _, out var uri) || !IsGitHubRelease(uri);
         }
         return false;
+    }
+
+    private static string WithCacheBust(string value)
+    {
+        var separator = value.Contains('?') ? "&" : "?";
+        return value + separator + "download=1";
     }
 
     private static bool TryHttps(string? value, out string normalized, out Uri uri)

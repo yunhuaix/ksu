@@ -19,7 +19,6 @@ public static class AppInfo
         "https://ghfast.top/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://proxy.baguoyuyan.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://ghm.078465.xyz/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
-        "https://githubproxy.cc/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://github-proxy.lixxing.top/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json",
         "https://gh-proxy.com/https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json"
     };
