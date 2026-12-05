@@ -5,6 +5,11 @@
 ![version](https://img.shields.io/badge/version-1.3.0-34D399)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-38BDF8)
 
+## 下载
+
+- [最新版 v1.3.0](https://github.com/yunhuaix/ksu/releases/latest)：安装版、便携版、源码包
+- [历史版本](https://github.com/yunhuaix/ksu/releases)：1.0.0–1.2.0（当时名为 GaleDL）
+
 ## 功能
 
 - **白色简约界面**：浅灰底、白色卡片、绿到青蓝渐变强调色，主界面与设置页统一
