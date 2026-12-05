@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using GaleDL.Services;
+using GaleDL.Utils;
 
 namespace GaleDL;
 
@@ -49,13 +50,17 @@ public partial class UpdateWindow : Window
         _cts = new CancellationTokenSource();
 
         SetBusy(true);
+        _info = null;
         _staging = null;
         ActionBtn.Content = "下载并安装";
         ActionBtn.IsEnabled = false;
+        LatestVersionText.Text = "—";
+        PackageText.Text = "";
         DownloadProgress.Visibility = Visibility.Collapsed;
+        DownloadProgress.Value = 0;
         ProgressText.Text = "";
         StatusText.Foreground = (Brush)FindResource("TextMutedBrush");
-        StatusText.Text = "正在检查更新…";
+        StatusText.Text = "正在并发检查多个更新源…";
         NotesText.Text = "正在读取更新公告…";
 
         try
@@ -70,22 +75,42 @@ public partial class UpdateWindow : Window
 
             _info = result.Info;
             LatestVersionText.Text = "v" + result.Info.Version;
+            PackageText.Text = $"更新包：{result.Info.Label} · {Format.Bytes(result.Info.Size)}";
             NotesText.Text = string.IsNullOrWhiteSpace(result.Info.Notes)
                 ? "暂无详细更新说明。"
                 : result.Info.Notes.Trim();
 
-            if (result.HasUpdate)
-            {
-                StatusText.Foreground = (Brush)FindResource("AccentTextBrush");
-                StatusText.Text = "发现新版本，可下载后重启覆盖安装。";
-                ActionBtn.Content = "下载并安装";
-                ActionBtn.IsEnabled = true;
-            }
-            else
+            if (!result.HasUpdate)
             {
                 StatusText.Foreground = (Brush)FindResource("TextMutedBrush");
                 StatusText.Text = "当前已经是最新版本。";
                 ActionBtn.Content = "已是最新";
+                ActionBtn.IsEnabled = false;
+                return;
+            }
+
+            var staging = AppUpdateService.GetStagingDir(result.Info.Version);
+            if (AppUpdateService.HasReadyPackage(result.Info, staging))
+            {
+                _staging = staging;
+                StatusText.Foreground = (Brush)FindResource("SuccessBrush");
+                StatusText.Text = "更新包已经下载并校验完成，可以直接重启安装。";
+                ActionBtn.Content = "重启并安装";
+                ActionBtn.IsEnabled = true;
+            }
+            else if (AppUpdateService.HasPartialDownload(staging))
+            {
+                StatusText.Foreground = (Brush)FindResource("WarnBrush");
+                StatusText.Text = "上次下载的更新包还没完成，可以接着下载，不用从头开始。";
+                ActionBtn.Content = "继续下载";
+                ActionBtn.IsEnabled = true;
+            }
+            else
+            {
+                StatusText.Foreground = (Brush)FindResource("AccentTextBrush");
+                StatusText.Text = "发现新版本，将按多个镜像分段下载，失败会自动换源。";
+                ActionBtn.Content = "下载并安装";
+                ActionBtn.IsEnabled = true;
             }
         }
         catch (OperationCanceledException) { }
@@ -97,8 +122,6 @@ public partial class UpdateWindow : Window
         finally
         {
             SetBusy(false);
-            if (_info != null && ActionBtn.Content?.ToString() == "已是最新")
-                ActionBtn.IsEnabled = false;
         }
     }
 
@@ -108,7 +131,7 @@ public partial class UpdateWindow : Window
 
         if (_staging != null)
         {
-            Install();
+            await InstallAsync();
             return;
         }
 
@@ -132,13 +155,13 @@ public partial class UpdateWindow : Window
         ActionBtn.Content = "下载中…";
         ActionBtn.IsEnabled = false;
 
-        var safeVersion = new string(_info.Version.Where(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_').ToArray());
-        if (safeVersion.Length == 0) safeVersion = "unknown";
-        var staging = Path.Combine(Path.GetTempPath(), "ksu-update", "v" + safeVersion);
-        var progress = new Progress<double>(p =>
+        var staging = AppUpdateService.GetStagingDir(_info.Version);
+        var progress = new Progress<AppUpdateProgress>(p =>
         {
-            DownloadProgress.Value = p * 100;
-            ProgressText.Text = $"已下载 {p:P0}";
+            DownloadProgress.Value = p.Fraction * 100;
+            ProgressText.Text = $"{Format.Bytes(p.Received)} / {Format.Bytes(p.Total)} · {Format.Speed(p.BytesPerSecond)}";
+            if (p.Total > 0 && p.Received > 0)
+                StatusText.Text = $"正在下载更新包…（{p.Attempt}/{p.Attempts}，多镜像分段）";
         });
 
         try
@@ -147,30 +170,31 @@ public partial class UpdateWindow : Window
             _staging = staging;
             StatusText.Foreground = (Brush)FindResource("SuccessBrush");
             StatusText.Text = "更新包已下载并校验通过，重启后会自动替换旧版本。";
-            ProgressText.Text = "下载完成";
+            ProgressText.Text = "下载完成 · 已校验 SHA-256";
             ActionBtn.Content = "重启并安装";
         }
         catch (OperationCanceledException)
         {
-            StatusText.Text = "下载已取消。";
+            StatusText.Text = "下载已暂停，未完成的文件已保留。";
             ProgressText.Text = "";
-            ActionBtn.Content = "下载并安装";
+            ActionBtn.Content = AppUpdateService.HasPartialDownload(staging) ? "继续下载" : "下载并安装";
         }
         catch (Exception ex)
         {
             StatusText.Foreground = (Brush)FindResource("DangerBrush");
             StatusText.Text = "下载失败：" + ex.Message;
             ProgressText.Text = "";
-            ActionBtn.Content = "重试下载";
+            ActionBtn.Content = AppUpdateService.HasPartialDownload(staging) ? "继续下载" : "重试下载";
         }
         finally
         {
             SetBusy(false);
-            ActionBtn.IsEnabled = _staging != null || ActionBtn.Content?.ToString()?.Contains("下载") == true;
+            ActionBtn.IsEnabled = _staging != null ||
+                ActionBtn.Content?.ToString()?.Contains("下载") == true;
         }
     }
 
-    private void Install()
+    private async Task InstallAsync()
     {
         if (_staging == null) return;
 
@@ -184,9 +208,12 @@ public partial class UpdateWindow : Window
             return;
         }
 
+        ActionBtn.IsEnabled = false;
+        StatusText.Foreground = (Brush)FindResource("TextMutedBrush");
+        StatusText.Text = "正在启动更新助手…";
         try
         {
-            AppUpdateService.LaunchInstaller(Environment.ProcessId, _staging, target, exe);
+            await AppUpdateService.LaunchInstallerAsync(Environment.ProcessId, _staging, target, exe);
             if (Application.Current.MainWindow is MainWindow main)
                 main.ExitForUpdate();
             else
@@ -196,6 +223,7 @@ public partial class UpdateWindow : Window
         {
             StatusText.Foreground = (Brush)FindResource("DangerBrush");
             StatusText.Text = "启动更新失败：" + ex.Message;
+            ActionBtn.IsEnabled = true;
         }
     }
 

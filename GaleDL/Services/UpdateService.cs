@@ -52,32 +52,66 @@ public static class UpdateService
             ? AppInfo.DefaultUpdateFeedUrls
             : new[] { feedUrl.Trim() };
 
-        Exception? lastError = null;
-        foreach (var feed in feeds)
+        var results = await Task.WhenAll(feeds.Select(feed => CheckOneAsync(feed, ct)));
+        var valid = results
+            .Where(x => x.Remote != null)
+            .OrderByDescending(x => VersionOf(x.Remote!.Version))
+            .FirstOrDefault();
+        if (valid?.Remote != null)
         {
-            if (!Uri.TryCreate(feed, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            return new UpdateCheckResult
             {
-                lastError = new InvalidOperationException("公告地址必须是 HTTPS");
-                continue;
-            }
-
-            try
-            {
-                var text = await Http.GetStringAsync(uri, ct);
-                var remote = Parse(text);
-                if (remote == null) continue;
-
-                bool newer = IsNewer(remote.Version, AppInfo.Version);
-                return new UpdateCheckResult { Remote = remote, HasUpdate = newer };
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex)
-            {
-                lastError = ex;
-            }
+                Remote = valid.Remote,
+                HasUpdate = IsNewer(valid.Remote.Version, AppInfo.Version)
+            };
         }
 
-        return new UpdateCheckResult { Error = lastError?.Message ?? "公告地址返回的内容无法识别" };
+        var error = results.Select(x => x.Error).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        return new UpdateCheckResult { Error = error ?? "公告地址返回的内容无法识别" };
+    }
+
+    private static async Task<UpdateCheckResult> CheckOneAsync(string feed, CancellationToken outerCt)
+    {
+        if (!Uri.TryCreate(feed, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            return new UpdateCheckResult { Error = "公告地址必须是 HTTPS" };
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(outerCt);
+        timeout.CancelAfter(TimeSpan.FromSeconds(6));
+        try
+        {
+            var text = await Http.GetStringAsync(AddCacheBuster(uri), timeout.Token);
+            var remote = Parse(text);
+            if (remote == null) return new UpdateCheckResult { Error = "公告地址返回的内容无法识别" };
+            return new UpdateCheckResult
+            {
+                Remote = remote,
+                HasUpdate = IsNewer(remote.Version, AppInfo.Version)
+            };
+        }
+        catch (OperationCanceledException) when (!outerCt.IsCancellationRequested)
+        {
+            return new UpdateCheckResult { Error = "检查更新超时" };
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            return new UpdateCheckResult { Error = ex.Message };
+        }
+    }
+
+    private static Uri AddCacheBuster(Uri uri)
+    {
+        var builder = new UriBuilder(uri);
+        var query = builder.Query.TrimStart('?');
+        var stamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+        builder.Query = query.Length == 0 ? "t=" + stamp : query + "&t=" + stamp;
+        return builder.Uri;
+    }
+
+    private static Version VersionOf(string value)
+    {
+        var text = (value ?? "").Trim().TrimStart('v', 'V');
+        return Version.TryParse(text, out var version) ? version : new Version(0, 0);
     }
 
     public static List<AnnouncementItem> Merge(IReadOnlyList<AnnouncementItem> local, AnnouncementItem? remote)

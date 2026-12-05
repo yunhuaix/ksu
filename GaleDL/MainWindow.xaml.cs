@@ -766,7 +766,17 @@ public partial class MainWindow : Window
         try
         {
             var result = await AppUpdateService.CheckAsync(null, _updateCts.Token);
-            if (result.Info == null || !result.HasUpdate) return;
+            if (result.Info == null)
+            {
+                UpdateBtn.ToolTip = "检查更新失败，点击重试";
+                return;
+            }
+            if (!result.HasUpdate)
+            {
+                UpdateDot.Visibility = Visibility.Collapsed;
+                UpdateBtn.ToolTip = "检查软件更新";
+                return;
+            }
 
             UpdateDot.Visibility = Visibility.Visible;
             UpdateBtn.ToolTip = $"发现新版本 v{result.Info.Version}";

@@ -3,10 +3,10 @@ using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using GaleDL.Utils;
 
 namespace GaleDL.Services;
 
@@ -20,6 +20,8 @@ public sealed class AppUpdateInfo
     public long Size { get; init; }
     public string Sha256 { get; init; } = "";
 
+    public string Label => "完整包";
+
     public IEnumerable<string> AllUrls()
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -27,6 +29,9 @@ public sealed class AppUpdateInfo
         foreach (var url in Urls)
             if (!string.IsNullOrWhiteSpace(url) && seen.Add(url)) yield return url;
     }
+
+    public bool IsUsable => Size > 0 && Sha256.Length == 64 && AllUrls().Any(x =>
+        Uri.TryCreate(x, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps);
 }
 
 public sealed class AppUpdateCheck
@@ -36,28 +41,62 @@ public sealed class AppUpdateCheck
     public string? Error { get; init; }
 }
 
+public sealed class AppUpdateProgress
+{
+    public double Fraction { get; init; }
+    public long Received { get; init; }
+    public long Total { get; init; }
+    public double BytesPerSecond { get; init; }
+    public string Source { get; init; } = "";
+    public int Attempt { get; init; }
+    public int Attempts { get; init; }
+}
+
 /// <summary>
-/// 从 GitHub 仓库的 latest.json 检查完整包更新。
+/// 从 GitHub 的 latest.json 检查完整包更新。
+/// 清单并发多源读取；下载按 Range 分段、在多个镜像间分配和回退，失败保留断点。
 /// 只接受 HTTPS，下载后校验大小与 SHA-256；解压时只取白名单文件，避免 zip slip 和执行额外内容。
 /// </summary>
 public static class AppUpdateService
 {
-    private static readonly HttpClient Http = new()
-    {
-        Timeout = TimeSpan.FromSeconds(15)
-    };
+    private const int CheckTimeoutSeconds = 6;
+    private const int DownloadIdleSeconds = 20;
+    private const int ChunkConcurrency = 8;
+    private const long MinChunkBytes = 4L * 1024 * 1024;
+    private const long MaxChunkBytes = 12L * 1024 * 1024;
+    private const long MultiPartThreshold = 4L * 1024 * 1024;
 
-    // 下载大包不能沿用 15 秒超时，否则慢速网络会在中途被取消。
-    private static readonly HttpClient DownloadHttp = new()
-    {
-        Timeout = Timeout.InfiniteTimeSpan
-    };
+    private static readonly HttpClient Http = CreateClient(TimeSpan.FromSeconds(CheckTimeoutSeconds));
+    private static readonly HttpClient DownloadHttp = CreateClient(Timeout.InfiniteTimeSpan);
 
-    static AppUpdateService()
+    private static HttpClient CreateClient(TimeSpan timeout)
     {
-        var ua = "ksu-updater/" + AppInfo.Version;
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
-        DownloadHttp.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
+        var handler = new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.None,
+            MaxConnectionsPerServer = 32,
+            ConnectTimeout = TimeSpan.FromSeconds(8),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 10,
+            UseCookies = false
+        };
+        var client = new HttpClient(handler)
+        {
+            Timeout = timeout,
+            DefaultRequestVersion = HttpVersion.Version11,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
+        };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("ksu-updater/" + AppInfo.Version);
+        client.DefaultRequestHeaders.Accept.ParseAdd("*/*");
+        return client;
+    }
+
+    public static string GetStagingDir(string version)
+    {
+        var safe = new string((version ?? "").Where(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_').ToArray());
+        if (safe.Length == 0) safe = "unknown";
+        return Path.Combine(Path.GetTempPath(), "ksu-update", "v" + safe);
     }
 
     public static async Task<AppUpdateCheck> CheckAsync(string? feedUrl, CancellationToken ct)
@@ -66,94 +105,625 @@ public static class AppUpdateService
             ? AppInfo.DefaultUpdateFeedUrls
             : new[] { feedUrl.Trim() };
 
-        Exception? lastError = null;
-        foreach (var feed in feeds)
+        var results = await Task.WhenAll(feeds.Select(feed => CheckOneAsync(feed, ct)));
+        var valid = results
+            .Where(x => x.Info != null)
+            .OrderByDescending(x => VersionOf(x.Info!.Version))
+            .FirstOrDefault();
+
+        if (valid?.Info != null)
         {
-            if (!Uri.TryCreate(feed, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            return new AppUpdateCheck
             {
-                lastError = new InvalidOperationException("更新地址必须是 HTTPS");
-                continue;
-            }
-
-            try
-            {
-                var text = await Http.GetStringAsync(uri, ct);
-                var info = Parse(text);
-                if (info == null) continue;
-
-                return new AppUpdateCheck
-                {
-                    Info = info,
-                    HasUpdate = UpdateService.IsNewer(info.Version, AppInfo.Version)
-                };
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex)
-            {
-                lastError = ex;
-            }
+                Info = valid.Info,
+                HasUpdate = UpdateService.IsNewer(valid.Info.Version, AppInfo.Version)
+            };
         }
 
-        return new AppUpdateCheck
+        var error = results.Select(x => x.Error)
+            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+        return new AppUpdateCheck { Error = error ?? "没有可用的更新源" };
+    }
+
+    private static async Task<AppUpdateCheck> CheckOneAsync(string feed, CancellationToken outerCt)
+    {
+        if (!Uri.TryCreate(feed, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            return new AppUpdateCheck { Error = "更新地址必须是 HTTPS" };
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(outerCt);
+        timeout.CancelAfter(TimeSpan.FromSeconds(CheckTimeoutSeconds));
+
+        try
         {
-            Error = lastError?.Message ?? "没有可用的更新源"
-        };
+            var text = await Http.GetStringAsync(AddCacheBuster(uri), timeout.Token);
+            var info = Parse(text);
+            if (info == null || !info.IsUsable)
+                return new AppUpdateCheck { Error = "更新清单缺少可用安装包" };
+
+            return new AppUpdateCheck
+            {
+                Info = info,
+                HasUpdate = UpdateService.IsNewer(info.Version, AppInfo.Version)
+            };
+        }
+        catch (OperationCanceledException) when (!outerCt.IsCancellationRequested)
+        {
+            return new AppUpdateCheck { Error = "检查更新超时" };
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            return new AppUpdateCheck { Error = ex.Message };
+        }
+    }
+
+    private static Uri AddCacheBuster(Uri uri)
+    {
+        var builder = new UriBuilder(uri);
+        var query = builder.Query.TrimStart('?');
+        var stamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+        builder.Query = query.Length == 0 ? "t=" + stamp : query + "&t=" + stamp;
+        return builder.Uri;
+    }
+
+    private static Version VersionOf(string value)
+    {
+        var text = (value ?? "").Trim().TrimStart('v', 'V');
+        return Version.TryParse(text, out var version) ? version : new Version(0, 0);
+    }
+
+    public static bool HasReadyPackage(AppUpdateInfo info, string stagingDir)
+    {
+        try
+        {
+            var markerPath = Path.Combine(stagingDir, "ready.json");
+            if (!File.Exists(markerPath) || !File.Exists(Path.Combine(stagingDir, "ksu.exe"))) return false;
+            var marker = JsonSerializer.Deserialize<ReadyMarker>(File.ReadAllText(markerPath));
+            return marker != null &&
+                   string.Equals(marker.Version, info.Version, StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(marker.Sha256, info.Sha256, StringComparison.OrdinalIgnoreCase) &&
+                   marker.Size == info.Size;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool HasPartialDownload(string stagingDir)
+    {
+        try
+        {
+            var part = Path.Combine(stagingDir, "package.zip.part");
+            if (File.Exists(part) && new FileInfo(part).Length > 0) return true;
+            var chunkDir = Path.Combine(stagingDir, ".chunks");
+            return Directory.Exists(chunkDir) &&
+                   Directory.EnumerateFiles(chunkDir, "*.part").Any(x => new FileInfo(x).Length > 0);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static async Task<string> DownloadAndStageAsync(
         AppUpdateInfo info,
         string stagingDir,
-        IProgress<double>? progress,
+        IProgress<AppUpdateProgress>? progress,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(info.Version)) throw new InvalidOperationException("更新清单缺少版本号");
-        if (string.IsNullOrWhiteSpace(info.Sha256)) throw new InvalidOperationException("更新清单缺少 SHA-256");
+        if (!info.IsUsable) throw new InvalidOperationException("更新清单缺少可用的 HTTPS 安装包");
 
-        if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, true);
         Directory.CreateDirectory(stagingDir);
+        if (HasReadyPackage(info, stagingDir))
+        {
+            progress?.Report(CompletedProgress(info, stagingDir));
+            return stagingDir;
+        }
 
+        var zipPath = Path.Combine(stagingDir, "package.zip");
+        if (!IsPackageValid(zipPath, info.Size, info.Sha256))
+        {
+            try { if (File.Exists(zipPath)) File.Delete(zipPath); } catch { }
+            EnsureDiskSpace(stagingDir, info.Size);
+            await DownloadPackageAsync(info, stagingDir, progress, ct);
+        }
+
+        if (!IsPackageValid(zipPath, info.Size, info.Sha256))
+            throw new InvalidOperationException("更新包校验失败，未写入安装目录");
+
+        CleanupDownloadArtifacts(stagingDir);
+        ExtractPayload(zipPath, stagingDir);
+        WriteReadyMarker(stagingDir, info);
+        CleanupOtherStaging(stagingDir);
+        progress?.Report(CompletedProgress(info, stagingDir));
+        return stagingDir;
+    }
+
+    private static AppUpdateProgress CompletedProgress(AppUpdateInfo info, string stagingDir)
+        => new()
+        {
+            Fraction = 1,
+            Received = info.Size,
+            Total = info.Size,
+            BytesPerSecond = 0,
+            Source = "本地缓存",
+            Attempt = 1,
+            Attempts = 1
+        };
+
+    private static void EnsureDiskSpace(string directory, long packageSize)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(directory));
+            if (string.IsNullOrWhiteSpace(root)) return;
+            var available = new DriveInfo(root).AvailableFreeSpace;
+            var required = packageSize * 3 + 64L * 1024 * 1024;
+            if (available > 0 && available < required)
+                throw new InvalidOperationException(
+                    $"更新盘空间不足：需要约 {required / 1024 / 1024} MB，当前可用 {available / 1024 / 1024} MB");
+        }
+        catch (InvalidOperationException) { throw; }
+        catch
+        {
+            // 网络盘或受限环境拿不到空间信息时，不阻断下载，交给实际写入报错。
+        }
+    }
+
+    private static async Task DownloadPackageAsync(
+        AppUpdateInfo info,
+        string stagingDir,
+        IProgress<AppUpdateProgress>? progress,
+        CancellationToken ct)
+    {
         var urls = info.AllUrls()
             .Select(x => x.Trim())
-            .Where(x => Uri.TryCreate(x, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps)
+            .Where(x => Uri.TryCreate(x, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (urls.Count == 0) throw new InvalidOperationException("更新清单没有可用的 HTTPS 下载地址");
 
-        var zipPath = Path.Combine(stagingDir, "package.zip");
         Exception? lastError = null;
-
-        foreach (var url in urls)
+        if (info.Size >= MultiPartThreshold)
         {
-            ct.ThrowIfCancellationRequested();
             try
             {
-                await DownloadOneAsync(url, zipPath, info.Size, progress, ct);
-                lastError = null;
-                break;
+                await DownloadSegmentedAsync(info, stagingDir, urls, progress, ct);
+                if (IsPackageValid(Path.Combine(stagingDir, "package.zip"), info.Size, info.Sha256)) return;
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
                 lastError = ex;
-                try { if (File.Exists(zipPath)) File.Delete(zipPath); } catch { }
             }
         }
 
-        if (lastError != null)
-            throw new InvalidOperationException("更新包下载失败：" + lastError.Message, lastError);
+        try
+        {
+            await DownloadSingleAsync(info, stagingDir, urls, progress, ct);
+            if (IsPackageValid(Path.Combine(stagingDir, "package.zip"), info.Size, info.Sha256)) return;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            lastError = ex;
+        }
 
-        var fileInfo = new FileInfo(zipPath);
-        if (info.Size > 0 && fileInfo.Length != info.Size)
-            throw new InvalidOperationException($"更新包大小不一致：{fileInfo.Length} / {info.Size}");
+        throw new InvalidOperationException(
+            "更新包下载失败：" + (lastError?.Message ?? "未知错误") + "，可以直接点「继续下载」从断点重试", lastError);
+    }
 
-        var actualHash = ComputeSha256(zipPath);
-        if (!string.Equals(actualHash, info.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("更新包 SHA-256 校验失败");
+    private static async Task DownloadSegmentedAsync(
+        AppUpdateInfo info,
+        string stagingDir,
+        IReadOnlyList<string> urls,
+        IProgress<AppUpdateProgress>? progress,
+        CancellationToken ct)
+    {
+        var chunkDir = Path.Combine(stagingDir, ".chunks");
+        var metaPath = Path.Combine(chunkDir, "meta.json");
+        var chunkSize = Math.Clamp(info.Size / 8, MinChunkBytes, MaxChunkBytes);
+        var count = (int)((info.Size + chunkSize - 1) / chunkSize);
 
-        ExtractPayload(zipPath, stagingDir);
-        try { File.Delete(zipPath); } catch { }
-        progress?.Report(1);
-        return stagingDir;
+        var meta = new ChunkMeta
+        {
+            Size = info.Size,
+            Sha256 = info.Sha256,
+            ChunkSize = chunkSize,
+            Count = count
+        };
+
+        var oldMeta = TryReadChunkMeta(metaPath);
+        if (oldMeta == null || oldMeta.Size != meta.Size ||
+            !string.Equals(oldMeta.Sha256, meta.Sha256, StringComparison.OrdinalIgnoreCase) ||
+            oldMeta.ChunkSize != meta.ChunkSize || oldMeta.Count != meta.Count)
+        {
+            try { if (Directory.Exists(chunkDir)) Directory.Delete(chunkDir, true); } catch { }
+            Directory.CreateDirectory(chunkDir);
+            File.WriteAllText(metaPath, JsonSerializer.Serialize(meta));
+        }
+        else
+        {
+            Directory.CreateDirectory(chunkDir);
+        }
+
+        var received = 0L;
+        for (var i = 0; i < count; i++)
+        {
+            var path = ChunkPath(chunkDir, i);
+            if (File.Exists(path))
+            {
+                var length = new FileInfo(path).Length;
+                var expected = ChunkLength(info.Size, chunkSize, i, count);
+                if (length > expected)
+                {
+                    try { File.Delete(path); } catch { }
+                }
+                else
+                {
+                    received += length;
+                }
+            }
+        }
+
+        var state = new ProgressState(info.Size, received, progress);
+        using var semaphore = new SemaphoreSlim(Math.Min(ChunkConcurrency, count));
+        var tasks = new List<Task>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var index = i;
+            tasks.Add(Task.Run(async () =>
+            {
+                await semaphore.WaitAsync(ct);
+                try
+                {
+                    await DownloadChunkWithRetryAsync(info, chunkDir, urls, index, chunkSize, count, state, ct);
+                }
+                finally
+                {
+                    semaphore.Release();
+                }
+            }, ct));
+        }
+
+        await Task.WhenAll(tasks);
+        CombineChunks(info, chunkDir, count, chunkSize);
+    }
+
+    private static async Task DownloadChunkWithRetryAsync(
+        AppUpdateInfo info,
+        string chunkDir,
+        IReadOnlyList<string> urls,
+        int index,
+        long chunkSize,
+        int count,
+        ProgressState state,
+        CancellationToken ct)
+    {
+        var path = ChunkPath(chunkDir, index);
+        var expected = ChunkLength(info.Size, chunkSize, index, count);
+        var start = (long)index * chunkSize;
+        var end = start + expected - 1;
+        var attempts = Math.Max(4, urls.Count);
+
+        Exception? lastError = null;
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (File.Exists(path) && new FileInfo(path).Length == expected) return;
+
+            var url = urls[(index + attempt) % urls.Count];
+            try
+            {
+                await DownloadChunkOnceAsync(url, path, start, end, expected, state, attempt + 1, attempts, ct);
+                if (new FileInfo(path).Length == expected) return;
+                lastError = new IOException("分片长度不完整");
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                try { await Task.Delay(250 * (attempt + 1), ct); } catch (OperationCanceledException) { throw; }
+            }
+        }
+
+        throw new IOException($"第 {index + 1}/{count} 段下载失败：{lastError?.Message ?? "未知错误"}", lastError);
+    }
+
+    private static async Task DownloadChunkOnceAsync(
+        string url,
+        string path,
+        long start,
+        long end,
+        long expected,
+        ProgressState state,
+        int attempt,
+        int attempts,
+        CancellationToken ct)
+    {
+        var have = File.Exists(path) ? new FileInfo(path).Length : 0;
+        if (have > expected)
+        {
+            try { File.Delete(path); } catch { }
+            have = 0;
+        }
+        if (have == expected) return;
+
+        using var request = NewRequest(url, start + have, end);
+        using var response = await DownloadHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        EnsureHttpsRedirect(response);
+        if (response.StatusCode == HttpStatusCode.OK)
+            throw new RangeNotSupportedException("镜像不支持 Range 分段");
+        if (response.StatusCode != HttpStatusCode.PartialContent)
+            throw new HttpRequestException("HTTP " + (int)response.StatusCode);
+
+        var contentRange = response.Content.Headers.ContentRange;
+        if (contentRange?.From == null || contentRange.From.Value != start + have)
+            throw new HttpRequestException("镜像返回了错误的 Range 起点");
+
+        await using var input = await response.Content.ReadAsStreamAsync(ct);
+        await using var output = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.None, 81920, true);
+        await CopyWithIdleTimeoutAsync(input, output, expected - have, state, url, attempt, attempts, ct);
+    }
+
+    private static async Task DownloadSingleAsync(
+        AppUpdateInfo info,
+        string stagingDir,
+        IReadOnlyList<string> urls,
+        IProgress<AppUpdateProgress>? progress,
+        CancellationToken ct)
+    {
+        var partPath = Path.Combine(stagingDir, "package.zip.part");
+        var attempts = Math.Max(3, urls.Count);
+        Exception? lastError = null;
+
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (File.Exists(partPath) && new FileInfo(partPath).Length > info.Size)
+            {
+                try { File.Delete(partPath); } catch { }
+            }
+
+            var have = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
+            var state = new ProgressState(info.Size, have, progress);
+            var url = urls[attempt % urls.Count];
+            try
+            {
+                var completed = await DownloadSingleOnceAsync(url, partPath, info.Size, state, attempt + 1, attempts, ct);
+                if (!completed) continue;
+
+                if (!IsPackageValid(partPath, info.Size, info.Sha256))
+                {
+                    try { File.Delete(partPath); } catch { }
+                    throw new InvalidOperationException("更新包 SHA-256 校验失败");
+                }
+
+                var zipPath = Path.Combine(stagingDir, "package.zip");
+                File.Move(partPath, zipPath, true);
+                return;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                try { await Task.Delay(300 * (attempt + 1), ct); } catch (OperationCanceledException) { throw; }
+            }
+        }
+
+        throw new IOException("下载失败：" + (lastError?.Message ?? "未知错误") + "，已保留未完成文件", lastError);
+    }
+
+    private static async Task<bool> DownloadSingleOnceAsync(
+        string url,
+        string partPath,
+        long total,
+        ProgressState state,
+        int attempt,
+        int attempts,
+        CancellationToken ct)
+    {
+        var have = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
+        if (have > total)
+        {
+            try { File.Delete(partPath); } catch { }
+            have = 0;
+        }
+        if (have == total) return true;
+
+        using var request = NewRequest(url, have > 0 ? have : null, total > 0 ? total - 1 : null);
+        using var response = await DownloadHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        EnsureHttpsRedirect(response);
+
+        if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            if (have == total) return true;
+            try { File.Delete(partPath); } catch { }
+            throw new HttpRequestException("镜像拒绝了续传请求");
+        }
+
+        var append = have > 0;
+        if (response.StatusCode == HttpStatusCode.OK && append)
+        {
+            // 镜像忽略 Range 时不能把完整文件追加到半截文件后面，删掉重来。
+            try { File.Delete(partPath); } catch { }
+            throw new RestartDownloadException("镜像不支持断点续传，正在从头下载");
+        }
+        if (response.StatusCode != HttpStatusCode.OK && response.StatusCode != HttpStatusCode.PartialContent)
+            throw new HttpRequestException("HTTP " + (int)response.StatusCode);
+
+        await using var input = await response.Content.ReadAsStreamAsync(ct);
+        await using var output = new FileStream(partPath, append ? FileMode.Append : FileMode.Create,
+            FileAccess.Write, FileShare.None, 81920, true);
+        await CopyWithIdleTimeoutAsync(input, output, total - have, state, url, attempt, attempts, ct);
+        return true;
+    }
+
+    private static HttpRequestMessage NewRequest(string url, long? from = null, long? to = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, url)
+        {
+            Version = HttpVersion.Version11,
+            VersionPolicy = HttpVersionPolicy.RequestVersionExact
+        };
+        if (from.HasValue) request.Headers.Range = new RangeHeaderValue(from.Value, to);
+        return request;
+    }
+
+    private static void EnsureHttpsRedirect(HttpResponseMessage response)
+    {
+        if (response.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps)
+            throw new HttpRequestException("下载地址跳转到了非 HTTPS 地址");
+    }
+
+    private static async Task CopyWithIdleTimeoutAsync(
+        Stream input,
+        Stream output,
+        long expected,
+        ProgressState state,
+        string source,
+        int attempt,
+        int attempts,
+        CancellationToken ct)
+    {
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var buffer = new byte[81920];
+        long written = 0;
+        while (written < expected)
+        {
+            idle.CancelAfter(TimeSpan.FromSeconds(DownloadIdleSeconds));
+            int read;
+            try
+            {
+                read = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, expected - written)), idle.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new TimeoutException($"镜像 {DownloadIdleSeconds} 秒没有返回数据");
+            }
+
+            if (read <= 0) break;
+            await output.WriteAsync(buffer.AsMemory(0, read), ct);
+            written += read;
+            state.Add(read, source, attempt, attempts);
+        }
+
+        if (written != expected)
+            throw new IOException($"只收到 {written} / {expected} 字节");
+    }
+
+    private static void CombineChunks(AppUpdateInfo info, string chunkDir, int count, long chunkSize)
+    {
+        var zipPath = Path.Combine(Path.GetDirectoryName(chunkDir)!, "package.zip");
+        var temp = zipPath + ".tmp";
+        try
+        {
+            using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    var path = ChunkPath(chunkDir, i);
+                    if (!File.Exists(path)) throw new IOException("缺少分片文件");
+                    using var input = File.OpenRead(path);
+                    input.CopyTo(output, 81920);
+                }
+            }
+
+            var length = new FileInfo(temp).Length;
+            if (length != info.Size)
+                throw new IOException($"分片合并后大小不一致：{length} / {info.Size}");
+            if (!IsPackageValid(temp, info.Size, info.Sha256))
+                throw new InvalidOperationException("分片合并后 SHA-256 校验失败");
+
+            File.Move(temp, zipPath, true);
+            try { Directory.Delete(chunkDir, true); } catch { }
+        }
+        catch
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            throw;
+        }
+    }
+
+    private static long ChunkLength(long total, long chunkSize, int index, int count)
+    {
+        var start = (long)index * chunkSize;
+        return Math.Min(chunkSize, total - start);
+    }
+
+    private static string ChunkPath(string chunkDir, int index)
+        => Path.Combine(chunkDir, index.ToString("D3") + ".part");
+
+    private static ChunkMeta? TryReadChunkMeta(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize<ChunkMeta>(File.ReadAllText(path)) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool IsPackageValid(string path, long expectedSize, string expectedSha)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            var file = new FileInfo(path);
+            if (expectedSize > 0 && file.Length != expectedSize) return false;
+            return string.Equals(ComputeSha256(path), expectedSha.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void WriteReadyMarker(string stagingDir, AppUpdateInfo info)
+    {
+        var marker = new ReadyMarker
+        {
+            Version = info.Version,
+            Size = info.Size,
+            Sha256 = info.Sha256,
+            ExtractedAt = DateTimeOffset.UtcNow
+        };
+        var path = Path.Combine(stagingDir, "ready.json");
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(marker));
+        File.Move(tmp, path, true);
+    }
+
+    private static void CleanupDownloadArtifacts(string stagingDir)
+    {
+        try
+        {
+            var part = Path.Combine(stagingDir, "package.zip.part");
+            if (File.Exists(part)) File.Delete(part);
+            var chunkDir = Path.Combine(stagingDir, ".chunks");
+            if (Directory.Exists(chunkDir)) Directory.Delete(chunkDir, true);
+        }
+        catch { }
+    }
+
+    private static void CleanupOtherStaging(string currentDir)
+    {
+        try
+        {
+            var parent = Path.GetDirectoryName(currentDir);
+            if (string.IsNullOrWhiteSpace(parent) || !Directory.Exists(parent)) return;
+            foreach (var dir in Directory.EnumerateDirectories(parent, "v*"))
+            {
+                if (string.Equals(Path.GetFullPath(dir), Path.GetFullPath(currentDir), StringComparison.OrdinalIgnoreCase))
+                    continue;
+                try { Directory.Delete(dir, true); } catch { }
+            }
+        }
+        catch { }
     }
 
     public static bool CanWriteTarget(string directory)
@@ -172,8 +742,8 @@ public static class AppUpdateService
         }
     }
 
-    /// <summary>启动独立 PowerShell 助手，等主进程退出后替换 exe 和 Engine，再重启。</summary>
-    public static void LaunchInstaller(int processId, string stagingDir, string targetDir, string exePath)
+    /// <summary>启动独立 PowerShell 助手，确认助手已写出启动标记后才允许主程序退出。</summary>
+    public static async Task LaunchInstallerAsync(int processId, string stagingDir, string targetDir, string exePath)
     {
         if (!File.Exists(Path.Combine(stagingDir, "ksu.exe")))
             throw new InvalidOperationException("更新包中没有 ksu.exe");
@@ -183,6 +753,8 @@ public static class AppUpdateService
         var scriptDir = Path.Combine(Path.GetTempPath(), "ksu-update");
         Directory.CreateDirectory(scriptDir);
         var script = Path.Combine(scriptDir, "apply-update.ps1");
+        var marker = Path.Combine(scriptDir, "install-start.json");
+        try { File.Delete(marker); } catch { }
         File.WriteAllText(script, InstallerScript, new UTF8Encoding(true));
 
         var psi = new ProcessStartInfo("powershell.exe")
@@ -204,40 +776,23 @@ public static class AppUpdateService
         psi.ArgumentList.Add(targetDir);
         psi.ArgumentList.Add("-Exe");
         psi.ArgumentList.Add(exePath);
+        psi.ArgumentList.Add("-Marker");
+        psi.ArgumentList.Add(marker);
 
-        var process = Process.Start(psi);
+        using var process = Process.Start(psi);
         if (process == null) throw new InvalidOperationException("无法启动更新助手");
-    }
 
-    private static async Task DownloadOneAsync(
-        string url,
-        string destination,
-        long expectedSize,
-        IProgress<double>? progress,
-        CancellationToken ct)
-    {
-        using var response = await DownloadHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-        if (response.StatusCode != HttpStatusCode.OK && response.StatusCode != HttpStatusCode.PartialContent)
-            throw new HttpRequestException("HTTP " + (int)response.StatusCode);
-        if (response.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps)
-            throw new HttpRequestException("下载地址跳转到了非 HTTPS 地址");
-
-        var total = response.Content.Headers.ContentLength ?? expectedSize;
-        await using var input = await response.Content.ReadAsStreamAsync(ct);
-        await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
-
-        var buffer = new byte[81920];
-        long received = 0;
-        while (true)
+        var deadline = DateTime.UtcNow.AddSeconds(6);
+        while (DateTime.UtcNow < deadline)
         {
-            var read = await input.ReadAsync(buffer, ct);
-            if (read <= 0) break;
-            await output.WriteAsync(buffer.AsMemory(0, read), ct);
-            received += read;
-            if (total > 0) progress?.Report(Math.Clamp((double)received / total, 0, 1));
+            if (File.Exists(marker)) return;
+            if (process.HasExited)
+                throw new InvalidOperationException("更新助手启动失败，请检查 PowerShell 是否被拦截");
+            await Task.Delay(100);
         }
 
-        await output.FlushAsync(ct);
+        try { process.Kill(true); } catch { }
+        throw new InvalidOperationException("更新助手没有响应，已取消退出，软件仍在运行");
     }
 
     private static void ExtractPayload(string zipPath, string stagingDir)
@@ -317,7 +872,7 @@ public static class AppUpdateService
                 Url = url,
                 Urls = urls.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                 Size = size,
-                Sha256 = GetString(win, "sha256").Trim()
+                Sha256 = GetString(win, "sha256").Trim().ToLowerInvariant()
             };
         }
         catch
@@ -331,39 +886,134 @@ public static class AppUpdateService
             ? value.GetString() ?? ""
             : "";
 
+    private sealed class ProgressState
+    {
+        private readonly long _total;
+        private readonly IProgress<AppUpdateProgress>? _progress;
+        private long _received;
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private double _lastSeconds;
+        private long _lastReceived;
+
+        public ProgressState(long total, long received, IProgress<AppUpdateProgress>? progress)
+        {
+            _total = total;
+            _received = received;
+            _progress = progress;
+            _lastReceived = received;
+        }
+
+        public void Add(long bytes, string source, int attempt, int attempts)
+        {
+            if (_progress == null || bytes <= 0) return;
+            long received;
+            double seconds;
+            lock (this)
+            {
+                _received += bytes;
+                seconds = _clock.Elapsed.TotalSeconds;
+                if (seconds - _lastSeconds < 0.12 && _received < _total) return;
+                received = _received;
+                _lastSeconds = seconds;
+                _lastReceived = received;
+            }
+
+            var speed = seconds > 0 ? received / seconds : 0;
+            _progress.Report(new AppUpdateProgress
+            {
+                Fraction = _total > 0 ? Math.Clamp((double)received / _total, 0, 1) : 0,
+                Received = received,
+                Total = _total,
+                BytesPerSecond = speed,
+                Source = source,
+                Attempt = attempt,
+                Attempts = attempts
+            });
+        }
+    }
+
+    private sealed class ChunkMeta
+    {
+        public long Size { get; set; }
+        public string Sha256 { get; set; } = "";
+        public long ChunkSize { get; set; }
+        public int Count { get; set; }
+    }
+
+    private sealed class ReadyMarker
+    {
+        public string Version { get; set; } = "";
+        public long Size { get; set; }
+        public string Sha256 { get; set; } = "";
+        public DateTimeOffset ExtractedAt { get; set; }
+    }
+
+    private sealed class RangeNotSupportedException : Exception
+    {
+        public RangeNotSupportedException(string message) : base(message) { }
+    }
+
+    private sealed class RestartDownloadException : Exception
+    {
+        public RestartDownloadException(string message) : base(message) { }
+    }
+
     private const string InstallerScript = """
 param(
     [Parameter(Mandatory=$true)][int]$AppPid,
     [Parameter(Mandatory=$true)][string]$Source,
     [Parameter(Mandatory=$true)][string]$Target,
-    [Parameter(Mandatory=$true)][string]$Exe
+    [Parameter(Mandatory=$true)][string]$Exe,
+    [Parameter(Mandatory=$true)][string]$Marker
 )
 $ErrorActionPreference = 'Stop'
 $log = Join-Path $env:TEMP 'ksu-update.log'
 function Write-Log([string]$message) {
     Add-Content -LiteralPath $log -Value ("[" + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "] " + $message)
 }
+$copied = $false
+$backup = Join-Path $Target '.ksu-update-backup'
 try {
-    Write-Log "waiting for process $AppPid"
+    Set-Content -LiteralPath $Marker -Value (Get-Date -Format o) -Encoding UTF8
+    Write-Log "started; waiting for process $AppPid"
     Wait-Process -Id $AppPid -Timeout 60 -ErrorAction SilentlyContinue
     if (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) {
         throw "主程序在 60 秒内没有退出，已取消覆盖"
     }
     Start-Sleep -Milliseconds 800
+
+    if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
+    New-Item -ItemType Directory -Path $backup -Force | Out-Null
+    Copy-Item -LiteralPath $Exe -Destination (Join-Path $backup 'ksu.exe') -Force
+    $targetEngine = Join-Path $Target 'Engine'
+    if (Test-Path -LiteralPath $targetEngine) {
+        Copy-Item -LiteralPath $targetEngine -Destination (Join-Path $backup 'Engine') -Recurse -Force
+    }
+    $copied = $true
+
     Write-Log "copying ksu.exe"
     Copy-Item -LiteralPath (Join-Path $Source 'ksu.exe') -Destination $Exe -Force
     $sourceEngine = Join-Path $Source 'Engine'
-    $targetEngine = Join-Path $Target 'Engine'
     if (Test-Path -LiteralPath $sourceEngine) {
         New-Item -ItemType Directory -Path $targetEngine -Force | Out-Null
         Copy-Item -Path (Join-Path $sourceEngine '*') -Destination $targetEngine -Recurse -Force
     }
     Write-Log "starting new version"
     Start-Process -FilePath $Exe -WorkingDirectory $Target
+    Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $Source -Recurse -Force -ErrorAction SilentlyContinue
     Write-Log "done"
 } catch {
     Write-Log ("ERROR: " + $_.Exception.Message)
+    if ($copied -and (Test-Path -LiteralPath (Join-Path $backup 'ksu.exe'))) {
+        try {
+            Copy-Item -LiteralPath (Join-Path $backup 'ksu.exe') -Destination $Exe -Force
+            $backupEngine = Join-Path $backup 'Engine'
+            if (Test-Path -LiteralPath $backupEngine) {
+                Copy-Item -Path (Join-Path $backupEngine '*') -Destination (Join-Path $Target 'Engine') -Recurse -Force
+            }
+        } catch { }
+    }
     try { Start-Process -FilePath $Exe -WorkingDirectory $Target } catch { }
 }
 """;

@@ -16,7 +16,7 @@ public class AppSettings
     /// <summary>优先使用程序目录里的 aria2-next 引擎（找不到或启动失败时回退内置引擎）</summary>
     public bool UseAria2 { get; set; } = true;
 
-    /// <summary>更新公告 JSON 地址；留空时只显示内置公告。支持简单 JSON 或 GitHub Releases API。</summary>
+    /// <summary>更新公告 JSON 地址；留空时使用内置 GitHub 更新源。支持简单 JSON 或 GitHub Releases API。</summary>
     public string UpdateFeedUrl { get; set; } = "";
 
     /// <summary>已读公告版本，用于主界面红点提醒</summary>

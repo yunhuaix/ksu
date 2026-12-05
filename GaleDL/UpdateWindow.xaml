@@ -55,7 +55,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock Text="当前版本" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
-                            <TextBlock x:Name="CurrentVersionText" Text="v1.4.0" FontSize="23" FontWeight="Bold"
+                            <TextBlock x:Name="CurrentVersionText" Text="v1.4.1" FontSize="23" FontWeight="Bold"
                                        Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" HorizontalAlignment="Right">
@@ -73,6 +73,8 @@
                         <TextBlock x:Name="NotesText" Text="正在读取更新公告…" FontSize="12.5"
                                    Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"
                                    LineHeight="22" Margin="0,9,0,0" />
+                        <TextBlock x:Name="PackageText" Text="" FontSize="11.5"
+                                   Foreground="{StaticResource TextMutedBrush}" Margin="0,10,0,0" />
                     </StackPanel>
                 </Border>
 
