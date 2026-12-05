@@ -19,6 +19,7 @@ public sealed class AppUpdateInfo
     public List<string> Urls { get; init; } = new();
     public long Size { get; init; }
     public string Sha256 { get; init; } = "";
+    public List<AppPatchInfo> Patches { get; init; } = new();
 
     public string Label => "完整包";
 
@@ -32,6 +33,11 @@ public sealed class AppUpdateInfo
 
     public bool IsUsable => Size > 0 && Sha256.Length == 64 && AllUrls().Any(x =>
         Uri.TryCreate(x, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps);
+
+    public AppPatchInfo? PatchFor(string version)
+        => Patches.FirstOrDefault(p =>
+            string.Equals(p.FromVersion.Trim().TrimStart('v', 'V'), version.Trim().TrimStart('v', 'V'),
+                StringComparison.OrdinalIgnoreCase) && p.IsUsable);
 }
 
 public sealed class AppUpdateCheck
@@ -196,6 +202,8 @@ public static class AppUpdateService
         {
             var part = Path.Combine(stagingDir, "package.zip.part");
             if (File.Exists(part) && new FileInfo(part).Length > 0) return true;
+            var patchPart = Path.Combine(stagingDir, "patch.kspatch.part");
+            if (File.Exists(patchPart) && new FileInfo(patchPart).Length > 0) return true;
             var chunkDir = Path.Combine(stagingDir, ".chunks");
             return Directory.Exists(chunkDir) &&
                    Directory.EnumerateFiles(chunkDir, "*.part").Any(x => new FileInfo(x).Length > 0);
@@ -239,6 +247,100 @@ public static class AppUpdateService
         CleanupOtherStaging(stagingDir);
         progress?.Report(CompletedProgress(info, stagingDir));
         return stagingDir;
+    }
+
+    /// <summary>
+    /// 下载并应用二进制补丁。补丁校验通过后会在 staging 目录生成完整的 ksu.exe，
+    /// 后续安装助手仍按原来的“覆盖 ksu.exe + Engine”流程执行。
+    /// </summary>
+    public static async Task<string> DownloadPatchAndStageAsync(
+        AppUpdateInfo info,
+        AppPatchInfo patch,
+        string stagingDir,
+        IProgress<AppUpdateProgress>? progress,
+        CancellationToken ct)
+    {
+        if (!patch.IsUsable) throw new InvalidOperationException("补丁清单缺少可用的 HTTPS 地址或校验信息");
+        Directory.CreateDirectory(stagingDir);
+
+        if (HasReadyPackage(info, stagingDir))
+        {
+            progress?.Report(CompletedPatchProgress(patch));
+            return stagingDir;
+        }
+
+        var patchPath = Path.Combine(stagingDir, "patch.kspatch");
+        if (!IsPackageValid(patchPath, patch.Size, patch.Sha256))
+        {
+            try { if (File.Exists(patchPath)) File.Delete(patchPath); } catch { }
+            EnsureDiskSpace(stagingDir, Math.Max(patch.Size, patch.TargetSize));
+            await DownloadPatchFileAsync(patch, stagingDir, progress, ct);
+        }
+
+        if (!IsPackageValid(patchPath, patch.Size, patch.Sha256))
+            throw new InvalidOperationException("补丁包校验失败，未写入安装目录");
+
+        var sourceExe = GetCurrentExePath();
+        var stagedExe = Path.Combine(stagingDir, "ksu.exe");
+        await Task.Run(() => AppPatchService.Apply(patchPath, sourceExe, stagedExe, patch, ct), ct);
+
+        WriteReadyMarker(stagingDir, info);
+        try { File.Delete(patchPath); } catch { }
+        CleanupDownloadArtifacts(stagingDir);
+        CleanupOtherStaging(stagingDir);
+        progress?.Report(CompletedPatchProgress(patch));
+        return stagingDir;
+    }
+
+    private static AppUpdateProgress CompletedPatchProgress(AppPatchInfo patch) => new()
+    {
+        Fraction = 1,
+        Received = patch.Size,
+        Total = patch.Size,
+        BytesPerSecond = 0,
+        Source = "补丁已应用",
+        Attempt = 1,
+        Attempts = 1
+    };
+
+    private static string GetCurrentExePath()
+    {
+        var exe = Environment.ProcessPath;
+        if (!string.IsNullOrWhiteSpace(exe)) return exe;
+        return Path.Combine(AppContext.BaseDirectory, "ksu.exe");
+    }
+
+    private static async Task DownloadPatchFileAsync(
+        AppPatchInfo patch,
+        string stagingDir,
+        IProgress<AppUpdateProgress>? progress,
+        CancellationToken ct)
+    {
+        var urls = patch.AllUrls()
+            .Select(x => x.Trim())
+            .Where(x => Uri.TryCreate(x, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (urls.Count == 0) throw new InvalidOperationException("补丁清单没有可用的 HTTPS 下载地址");
+
+        var partPath = Path.Combine(stagingDir, "patch.kspatch.part");
+        await DownloadSingleFileAsync(partPath, patch.Size, patch.Sha256, urls, progress, ct);
+        if (!IsPackageValid(partPath, patch.Size, patch.Sha256))
+            throw new InvalidOperationException("补丁包 SHA-256 校验失败");
+        File.Move(partPath, Path.Combine(stagingDir, "patch.kspatch"), true);
+    }
+
+    public static bool HasPartialPatchDownload(string stagingDir)
+    {
+        try
+        {
+            var part = Path.Combine(stagingDir, "patch.kspatch.part");
+            return File.Exists(part) && new FileInfo(part).Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static AppUpdateProgress CompletedProgress(AppUpdateInfo info, string stagingDir)
@@ -476,33 +578,43 @@ public static class AppUpdateService
         CancellationToken ct)
     {
         var partPath = Path.Combine(stagingDir, "package.zip.part");
+        await DownloadSingleFileAsync(partPath, info.Size, info.Sha256, urls, progress, ct);
+        File.Move(partPath, Path.Combine(stagingDir, "package.zip"), true);
+    }
+
+    /// <summary>单连接下载到指定 .part 文件；支持 Range 续传、多镜像重试，成功后保留 .part 由调用方移动。</summary>
+    private static async Task DownloadSingleFileAsync(
+        string partPath,
+        long total,
+        string sha256,
+        IReadOnlyList<string> urls,
+        IProgress<AppUpdateProgress>? progress,
+        CancellationToken ct)
+    {
         var attempts = Math.Max(3, urls.Count);
         Exception? lastError = null;
 
         for (var attempt = 0; attempt < attempts; attempt++)
         {
             ct.ThrowIfCancellationRequested();
-            if (File.Exists(partPath) && new FileInfo(partPath).Length > info.Size)
+            if (File.Exists(partPath) && new FileInfo(partPath).Length > total)
             {
                 try { File.Delete(partPath); } catch { }
             }
 
             var have = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
-            var state = new ProgressState(info.Size, have, progress);
+            var state = new ProgressState(total, have, progress);
             var url = urls[attempt % urls.Count];
             try
             {
-                var completed = await DownloadSingleOnceAsync(url, partPath, info.Size, state, attempt + 1, attempts, ct);
+                var completed = await DownloadSingleOnceAsync(url, partPath, total, state, attempt + 1, attempts, ct);
                 if (!completed) continue;
 
-                if (!IsPackageValid(partPath, info.Size, info.Sha256))
+                if (!IsPackageValid(partPath, total, sha256))
                 {
                     try { File.Delete(partPath); } catch { }
-                    throw new InvalidOperationException("更新包 SHA-256 校验失败");
+                    throw new InvalidOperationException("下载文件 SHA-256 校验失败");
                 }
-
-                var zipPath = Path.Combine(stagingDir, "package.zip");
-                File.Move(partPath, zipPath, true);
                 return;
             }
             catch (OperationCanceledException) { throw; }
@@ -704,6 +816,8 @@ public static class AppUpdateService
         {
             var part = Path.Combine(stagingDir, "package.zip.part");
             if (File.Exists(part)) File.Delete(part);
+            var patchPart = Path.Combine(stagingDir, "patch.kspatch.part");
+            if (File.Exists(patchPart)) File.Delete(patchPart);
             var chunkDir = Path.Combine(stagingDir, ".chunks");
             if (Directory.Exists(chunkDir)) Directory.Delete(chunkDir, true);
         }
@@ -872,13 +986,68 @@ public static class AppUpdateService
                 Url = url,
                 Urls = urls.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                 Size = size,
-                Sha256 = GetString(win, "sha256").Trim().ToLowerInvariant()
+                Sha256 = GetString(win, "sha256").Trim().ToLowerInvariant(),
+                Patches = ParsePatches(root)
             };
         }
         catch
         {
             return null;
         }
+    }
+
+    private static List<AppPatchInfo> ParsePatches(JsonElement root)
+    {
+        var result = new List<AppPatchInfo>();
+        if (!root.TryGetProperty("patches", out var patches) || patches.ValueKind != JsonValueKind.Array)
+            return result;
+
+        foreach (var item in patches.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+            var from = GetString(item, "from").Trim();
+            if (from.Length == 0) continue;
+
+            var urls = CollectUrls(item, "url");
+            var patch = new AppPatchInfo
+            {
+                FromVersion = from,
+                Url = GetString(item, "url").Trim(),
+                Urls = urls,
+                Size = GetLong(item, "size"),
+                Sha256 = GetString(item, "sha256").Trim().ToLowerInvariant(),
+                SourceSha256 = GetString(item, "source_sha256").Trim().ToLowerInvariant(),
+                TargetSha256 = GetString(item, "target_sha256").Trim().ToLowerInvariant(),
+                TargetSize = GetLong(item, "target_size")
+            };
+            result.Add(patch);
+        }
+
+        return result;
+    }
+
+    private static List<string> CollectUrls(JsonElement element, string primaryName)
+    {
+        var urls = new List<string>();
+        var primary = GetString(element, primaryName).Trim();
+        if (primary.Length > 0) urls.Add(primary);
+        foreach (var key in new[] { "urls", "mirrors" })
+        {
+            if (!element.TryGetProperty(key, out var list) || list.ValueKind != JsonValueKind.Array) continue;
+            foreach (var item in list.EnumerateArray())
+            {
+                var value = item.GetString();
+                if (!string.IsNullOrWhiteSpace(value)) urls.Add(value.Trim());
+            }
+        }
+        return urls.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static long GetLong(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var value)) return 0;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number)) return number;
+        return value.ValueKind == JsonValueKind.String && long.TryParse(value.GetString(), out number) ? number : 0;
     }
 
     private static string GetString(JsonElement element, string name)

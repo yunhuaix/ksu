@@ -12,6 +12,8 @@ public partial class UpdateWindow : Window
     private readonly string? _feedUrl;
     private CancellationTokenSource? _cts;
     private AppUpdateInfo? _info;
+    private AppPatchInfo? _patch;
+    private bool _usePatch;
     private string? _staging;
     private bool _busy;
 
@@ -51,7 +53,15 @@ public partial class UpdateWindow : Window
 
         SetBusy(true);
         _info = null;
+        _patch = null;
+        _usePatch = false;
         _staging = null;
+        ModePanel.Visibility = Visibility.Collapsed;
+        PatchModeRadio.IsEnabled = false;
+        PatchModeRadio.IsChecked = false;
+        FullModeRadio.IsChecked = true;
+        PatchModeRadio.Content = "补丁包";
+        FullModeRadio.Content = "全量包";
         ActionBtn.Content = "下载并安装";
         ActionBtn.IsEnabled = false;
         LatestVersionText.Text = "—";
@@ -80,6 +90,23 @@ public partial class UpdateWindow : Window
                 ? "暂无详细更新说明。"
                 : result.Info.Notes.Trim();
 
+            _patch = result.Info.PatchFor(AppInfo.Version);
+            PatchModeRadio.IsEnabled = _patch != null;
+            PatchModeRadio.Content = _patch == null ? "补丁包不可用" : $"补丁包 · {Format.Bytes(_patch.Size)}";
+            FullModeRadio.Content = $"全量包 · {Format.Bytes(result.Info.Size)}";
+            ModePanel.Visibility = result.HasUpdate ? Visibility.Visible : Visibility.Collapsed;
+            if (_patch != null)
+            {
+                _usePatch = true;
+                PatchModeRadio.IsChecked = true;
+            }
+            else
+            {
+                _usePatch = false;
+                FullModeRadio.IsChecked = true;
+            }
+            UpdateModeUi();
+
             if (!result.HasUpdate)
             {
                 StatusText.Foreground = (Brush)FindResource("TextMutedBrush");
@@ -98,7 +125,7 @@ public partial class UpdateWindow : Window
                 ActionBtn.Content = "重启并安装";
                 ActionBtn.IsEnabled = true;
             }
-            else if (AppUpdateService.HasPartialDownload(staging))
+            else if (AppUpdateService.HasPartialDownload(staging) || AppUpdateService.HasPartialPatchDownload(staging))
             {
                 StatusText.Foreground = (Brush)FindResource("WarnBrush");
                 StatusText.Text = "上次下载的更新包还没完成，可以接着下载，不用从头开始。";
@@ -142,6 +169,13 @@ public partial class UpdateWindow : Window
     {
         if (_info == null) return;
 
+        var usingPatch = _usePatch && _patch != null;
+        if (usingPatch && _patch == null)
+        {
+            _usePatch = false;
+            usingPatch = false;
+        }
+
         var installTarget = GetInstallTarget();
         if (!string.IsNullOrWhiteSpace(installTarget) && !AppUpdateService.CanWriteTarget(installTarget))
         {
@@ -159,7 +193,7 @@ public partial class UpdateWindow : Window
         DownloadProgress.Value = 0;
         ProgressText.Text = "准备下载…";
         StatusText.Foreground = (Brush)FindResource("TextMutedBrush");
-        StatusText.Text = "正在下载更新包…";
+        StatusText.Text = usingPatch ? "正在下载补丁包…" : "正在下载全量包…";
         ActionBtn.Content = "下载中…";
         ActionBtn.IsEnabled = false;
 
@@ -169,36 +203,86 @@ public partial class UpdateWindow : Window
             DownloadProgress.Value = p.Fraction * 100;
             ProgressText.Text = $"{Format.Bytes(p.Received)} / {Format.Bytes(p.Total)} · {Format.Speed(p.BytesPerSecond)}";
             if (p.Total > 0 && p.Received > 0)
-                StatusText.Text = $"正在下载更新包…（{p.Attempt}/{p.Attempts}，多镜像分段）";
+                StatusText.Text = usingPatch
+                    ? $"正在下载补丁包…（{p.Attempt}/{p.Attempts}）"
+                    : $"正在下载全量包…（{p.Attempt}/{p.Attempts}，多镜像分段）";
         });
 
         try
         {
-            await AppUpdateService.DownloadAndStageAsync(_info, staging, progress, _cts.Token);
+            if (usingPatch)
+                await AppUpdateService.DownloadPatchAndStageAsync(_info, _patch!, staging, progress, _cts.Token);
+            else
+                await AppUpdateService.DownloadAndStageAsync(_info, staging, progress, _cts.Token);
+
             _staging = staging;
             StatusText.Foreground = (Brush)FindResource("SuccessBrush");
-            StatusText.Text = "更新包已下载并校验通过，重启后会自动替换旧版本。";
-            ProgressText.Text = "下载完成 · 已校验 SHA-256";
+            StatusText.Text = usingPatch
+                ? "补丁已应用并通过校验，重启后会自动替换旧版本。"
+                : "全量包已下载并校验通过，重启后会自动替换旧版本。";
+            ProgressText.Text = usingPatch ? "补丁应用完成 · 已校验" : "下载完成 · 已校验 SHA-256";
             ActionBtn.Content = "重启并安装";
         }
         catch (OperationCanceledException)
         {
             StatusText.Text = "下载已暂停，未完成的文件已保留。";
             ProgressText.Text = "";
-            ActionBtn.Content = AppUpdateService.HasPartialDownload(staging) ? "继续下载" : "下载并安装";
+            ActionBtn.Content = (AppUpdateService.HasPartialDownload(staging) || AppUpdateService.HasPartialPatchDownload(staging)) ? "继续下载" : "下载并安装";
         }
         catch (Exception ex)
         {
             StatusText.Foreground = (Brush)FindResource("DangerBrush");
-            StatusText.Text = "下载失败：" + ex.Message;
-            ProgressText.Text = "";
-            ActionBtn.Content = AppUpdateService.HasPartialDownload(staging) ? "继续下载" : "重试下载";
+            if (usingPatch)
+            {
+                _patch = null;
+                _usePatch = false;
+                _staging = null;
+                PatchModeRadio.IsEnabled = false;
+                PatchModeRadio.Content = "补丁不可用";
+                FullModeRadio.IsChecked = true;
+                StatusText.Text = "补丁应用失败：" + ex.Message + "\n已切换为全量包，点「下载全量包」重试。";
+                ActionBtn.Content = "下载全量包";
+                ActionBtn.IsEnabled = true;
+            }
+            else
+            {
+                StatusText.Text = "下载失败：" + ex.Message;
+                ProgressText.Text = "";
+                ActionBtn.Content = (AppUpdateService.HasPartialDownload(staging) || AppUpdateService.HasPartialPatchDownload(staging)) ? "继续下载" : "重试下载";
+            }
         }
         finally
         {
             SetBusy(false);
-            ActionBtn.IsEnabled = _staging != null ||
-                ActionBtn.Content?.ToString()?.Contains("下载") == true;
+            if (usingPatch && _patch == null)
+                ActionBtn.IsEnabled = true;
+            else
+                ActionBtn.IsEnabled = _staging != null ||
+                    ActionBtn.Content?.ToString()?.Contains("下载") == true;
+        }
+    }
+
+    private void Mode_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_info == null) return;
+        _usePatch = PatchModeRadio.IsChecked == true && _patch != null;
+        UpdateModeUi();
+    }
+
+    private void UpdateModeUi()
+    {
+        if (_info == null) return;
+        if (_usePatch && _patch != null)
+        {
+            PackageText.Text = $"已选择：补丁包 · {Format.Bytes(_patch.Size)}";
+            ModeHint.Text = $"补丁包适用于 {_patch.FromVersion} → {_info.Version}，通常只有几 MB；无法应用时可切换全量包。";
+        }
+        else
+        {
+            PackageText.Text = $"已选择：全量包 · {Format.Bytes(_info.Size)}";
+            ModeHint.Text = _patch == null
+                ? "当前版本没有可用补丁，将使用全量包更新。"
+                : "全量包包含完整程序，体积更大，但兼容性最好。";
         }
     }
 
