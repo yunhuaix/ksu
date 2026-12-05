@@ -8,7 +8,7 @@ ManifestDPIAware true
 !insertmacro GetSize
 
 !define APP_NAME "ksu"
-!define APP_VERSION "1.4.3"
+!define APP_VERSION "1.4.4"
 !define APP_PUBLISHER "ksu"
 !define APP_EXE "ksu.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ksu"
@@ -21,7 +21,7 @@ RequestExecutionLevel user
 BrandingText "${APP_NAME} ${APP_VERSION} · 多线程下载"
 SetCompressor /SOLID zlib
 
-VIProductVersion "1.4.3.0"
+VIProductVersion "1.4.4.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "FileDescription" "${APP_NAME} 安装程序"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
@@ -36,7 +36,7 @@ VIAddVersionKey "LegalCopyright" "© 2026 ksu"
 
 !define MUI_WELCOMEPAGE_TITLE "欢迎安装 ksu"
 !define MUI_WELCOMEPAGE_TITLE_3LINES
-!define MUI_WELCOMEPAGE_TEXT "一个专注速度的下载工具$\r$\n  ·  多连接分段  ·  断点续传$\r$\n  ·  GitHub 镜像  ·  多源加速$\r$\n  ·  可选 aria2-next 引擎$\r$\n  ·  公告  ·  剪贴板  ·  托盘$\r$\n安装到当前用户目录，无需权限"
+!define MUI_WELCOMEPAGE_TEXT "一个专注速度的下载工具$\r$\n  ·  多连接  ·  断点续传$\r$\n  ·  GitHub 镜像  ·  多源加速$\r$\n  ·  aria2-next 引擎可选$\r$\n  ·  公告  ·  剪贴板  ·  托盘$\r$\n安装到当前用户目录"
 
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "立即启动 ksu"
@@ -54,19 +54,19 @@ VIAddVersionKey "LegalCopyright" "© 2026 ksu"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
 ; 欢迎页使用微软雅黑；通过 MUI 的 SHOW 回调设置字体和字号。
-; 20pt 标题 + 15pt 正文；欢迎页文案已压缩为 6 行，避免放大后溢出。
+; 22pt 标题 + 16pt 正文；欢迎页文案压缩为 6 行，避免放大后溢出。
 Function WelcomePageShow
   FindWindow $0 "#32770" "" $HWNDPARENT
   StrCmp $0 0 done
 
   GetDlgItem $1 $0 1001
   StrCmp $1 0 +2
-    CreateFont $2 "Microsoft YaHei" "20" "700"
+    CreateFont $2 "Microsoft YaHei" "22" "700"
     SendMessage $1 ${WM_SETFONT} $2 1
 
   GetDlgItem $1 $0 1002
   StrCmp $1 0 done
-    CreateFont $2 "Microsoft YaHei" "15" "400"
+    CreateFont $2 "Microsoft YaHei" "16" "400"
     SendMessage $1 ${WM_SETFONT} $2 1
 
 done:

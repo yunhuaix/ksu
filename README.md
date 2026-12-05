@@ -2,13 +2,13 @@
 
 一个白色简约、专注速度的 Windows 文件下载器：多连接分段、断点续传、GitHub 镜像实测择优，内置更新公告。
 
-![version](https://img.shields.io/badge/version-1.4.3-34D399)
+![version](https://img.shields.io/badge/version-1.4.4-34D399)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-38BDF8)
 
 ## 下载
 
-- [最新版 v1.4.3](https://github.com/yunhuaix/ksu/releases/latest)：安装版、便携版、源码包
-- [历史版本](https://github.com/yunhuaix/ksu/releases)：1.0.0–1.4.2（1.0.0–1.2.0 当时名为 GaleDL）
+- [最新版 v1.4.4](https://github.com/yunhuaix/ksu/releases/latest)：安装版、便携版、源码包
+- [历史版本](https://github.com/yunhuaix/ksu/releases)：1.0.0–1.4.3（1.0.0–1.2.0 当时名为 GaleDL）
 
 ## 功能
 
@@ -46,7 +46,7 @@
 - 下载中断不会丢掉未完成分片，重新打开软件可以直接「继续下载」；已下载并通过校验的包会保留，重启后直接「重启并安装」
 - 更新包只接受 HTTPS，下载完成后按清单校验大小和 SHA-256；下载前检查磁盘空间
 - 更新助手先写启动标记，主程序确认后退出；覆盖前备份 `ksu.exe` 和 `Engine`，失败自动恢复旧版本
-- 设置、任务记录、aria2 状态和已下载文件不会被覆盖；1.4.0 及更早版本需要手动安装一次 1.4.3；1.4.1/1.4.2 可直接在软件内更新
+- 设置、任务记录、aria2 状态和已下载文件不会被覆盖；1.4.0 及更早版本需要手动安装一次 1.4.4；1.4.1 及以上可直接在软件内更新
 - 更新清单格式见仓库根目录 `latest.json`，可把 `notes` 写成这次的具体优化说明
 
 ## 更新公告
@@ -113,4 +113,4 @@ release/                构建产物
 
 ## 版本
 
-当前版本：1.4.3。
+当前版本：1.4.4。

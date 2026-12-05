@@ -1,20 +1,20 @@
 {
-  "version": "1.4.3",
-  "published_at": "2026-12-05T19:25:00+08:00",
-  "notes": "ksu 1.4.3：安装界面字号进一步加大。\n\n安装界面\n· 欢迎页标题 20pt、正文 15pt，继续使用微软雅黑\n· 欢迎页文案压缩为 6 行，大字也不会挤出页面或粘在一起\n· 安装页只显示总进度条，不显示解压文件列表\n· 安装包使用 zlib 快速解压，安装包约 66MB\n\n说明\n· 应用功能和内置更新逻辑不变\n· 1.4.0 及更早版本需要手动安装一次 1.4.3；1.4.1/1.4.2 可以直接在软件内更新\n· 想使用新的安装界面，需要下载 1.4.3 的 Setup 覆盖安装",
-  "release_url": "https://github.com/yunhuaix/ksu/releases/tag/v1.4.3",
+  "version": "1.4.4",
+  "published_at": "2026-12-05T19:40:00+08:00",
+  "notes": "ksu 1.4.4：修复设置页文字被裁掉，并继续加大安装界面字号。\n\n设置页\n· 修复「下载目录」「镜像地址」标签和输入内容被裁掉一半的问题\n· 输入框模板改为跟随垂直对齐，补齐滚动条绑定\n· 标签增加稳定行高，高分屏下不再挤压\n\n安装界面\n· 欢迎页标题 22pt、正文 16pt，仍使用微软雅黑\n· 欢迎页文案压缩为 6 行，大字不会溢出\n· 安装页只显示总进度条\n· 安装包继续使用 zlib 快速解压\n\n说明\n· 1.4.0 及更早版本需要手动安装一次 1.4.4；1.4.1 及以上可直接在软件内更新\n· 想使用新的安装界面，需要下载 1.4.4 的 Setup 覆盖安装",
+  "release_url": "https://github.com/yunhuaix/ksu/releases/tag/v1.4.4",
   "files": {
     "win64": {
-      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.3/ksu-1.4.3-portable-win-x64.zip",
+      "url": "https://gh-proxy.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.4/ksu-1.4.4-portable-win-x64.zip",
       "urls": [
-        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.4.3/ksu-1.4.3-portable-win-x64.zip",
-        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.3/ksu-1.4.3-portable-win-x64.zip",
-        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.4.3/ksu-1.4.3-portable-win-x64.zip",
-        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.3/ksu-1.4.3-portable-win-x64.zip",
-        "https://github.com/yunhuaix/ksu/releases/download/v1.4.3/ksu-1.4.3-portable-win-x64.zip"
+        "https://ghfast.top/https://github.com/yunhuaix/ksu/releases/download/v1.4.4/ksu-1.4.4-portable-win-x64.zip",
+        "https://proxy.baguoyuyan.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.4/ksu-1.4.4-portable-win-x64.zip",
+        "https://api.gitproxy.dev/https://github.com/yunhuaix/ksu/releases/download/v1.4.4/ksu-1.4.4-portable-win-x64.zip",
+        "https://ghproxy.imciel.com/https://github.com/yunhuaix/ksu/releases/download/v1.4.4/ksu-1.4.4-portable-win-x64.zip",
+        "https://github.com/yunhuaix/ksu/releases/download/v1.4.4/ksu-1.4.4-portable-win-x64.zip"
       ],
-      "size": 68712917,
-      "sha256": "0d000af6c35be6e528da1d22293f97f8007e91e2aed93d39f6cab87b0f19d11c"
+      "size": 68715941,
+      "sha256": "0ed3dcc842ece79d9922570f86d8409dc04ae9dad8178a36aad2295524cb3f17"
     }
   }
 }

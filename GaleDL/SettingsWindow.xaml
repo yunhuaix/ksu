@@ -8,7 +8,9 @@
         Background="{StaticResource BgBrush}"
         FontFamily="Microsoft YaHei UI, Segoe UI"
         Foreground="{StaticResource TextPrimaryBrush}"
-        TextOptions.TextFormattingMode="Display">
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal">
 
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="0"
@@ -31,12 +33,16 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="#64748B" />
             <Setter Property="Margin" Value="4,0,0,9" />
+            <Setter Property="LineHeight" Value="20" />
+            <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
         </Style>
 
         <Style x:Key="FieldLabel" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
             <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="LineHeight" Value="20" />
+            <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
         </Style>
 
         <Style x:Key="Hint" TargetType="TextBlock">
@@ -44,6 +50,8 @@
             <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
             <Setter Property="Margin" Value="0,7,0,0" />
             <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="LineHeight" Value="17" />
+            <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
         </Style>
     </Window.Resources>
 
@@ -87,7 +95,8 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="DirBox" Style="{StaticResource DarkTextBox}" Height="40" VerticalContentAlignment="Center" />
+                            <TextBox x:Name="DirBox" Style="{StaticResource DarkTextBox}" Height="44"
+                                     Padding="12,10" VerticalContentAlignment="Center" />
                             <Button Grid.Column="1" Content="浏览…" Style="{StaticResource GhostButton}" Padding="15,9"
                                     Margin="8,0,0,0" Click="Browse_Click" />
                         </Grid>
@@ -121,7 +130,8 @@
                         <CheckBox x:Name="AccelerateToggle" Style="{StaticResource ToggleSwitch}"
                                   Content="GitHub 下载链接自动走镜像加速" />
                         <TextBlock Text="镜像地址（每行一个）" Style="{StaticResource FieldLabel}" Margin="0,16,0,8" />
-                        <TextBox x:Name="MirrorBox" Style="{StaticResource DarkTextBox}" Height="96"
+                        <TextBox x:Name="MirrorBox" Style="{StaticResource DarkTextBox}" Height="116"
+                                 Padding="12,10" VerticalContentAlignment="Top"
                                  AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
                         <TextBlock Text="下载前会自动对各镜像测速，明显快于直连才启用；全部不可用时会回退直连。" Style="{StaticResource Hint}" />
                     </StackPanel>
@@ -173,7 +183,7 @@
         <!-- 底部按钮 -->
         <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
             <Grid Margin="26,0">
-                <TextBlock x:Name="VersionText" Text="ksu v1.4.3" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="VersionText" Text="ksu v1.4.4" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="取消" Style="{StaticResource GhostButton}" Padding="22,9" Click="Cancel_Click" />
                     <Button Content="保存" Width="108" Height="40" Style="{StaticResource PrimaryButton}"
