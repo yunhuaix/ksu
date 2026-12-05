@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _clipTimer;
     private readonly CancellationTokenSource _updateCts = new();
     private AnnouncementItem? _remoteAnnouncement;
+    private LanTransferWindow? _lanWindow;
 
     private Forms.NotifyIcon? _tray;
     private Stream? _trayIconStream;
@@ -783,6 +784,19 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException) { }
         catch { }
+    }
+
+    private void LanTransfer_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lanWindow is { IsLoaded: true })
+        {
+            _lanWindow.Activate();
+            return;
+        }
+
+        _lanWindow = new LanTransferWindow(_settings.DownloadDir) { Owner = this };
+        _lanWindow.Closed += (_, _) => _lanWindow = null;
+        _lanWindow.Show();
     }
 
     private void Update_Click(object sender, RoutedEventArgs e)

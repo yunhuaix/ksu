@@ -10,9 +10,9 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>ksu</AssemblyName>
     <RootNamespace>GaleDL</RootNamespace>
-    <Version>1.5.7</Version>
-    <AssemblyVersion>1.5.7.0</AssemblyVersion>
-    <FileVersion>1.5.7.0</FileVersion>
+    <Version>1.6.0</Version>
+    <AssemblyVersion>1.6.0.0</AssemblyVersion>
+    <FileVersion>1.6.0.0</FileVersion>
     <Product>ksu</Product>
     <AssemblyTitle>ksu</AssemblyTitle>
     <Description>ksu 多线程下载器，支持 GitHub 镜像加速与可选 aria2-next 引擎</Description>
@@ -31,6 +31,11 @@
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+  </ItemGroup>
 
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
