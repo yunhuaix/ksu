@@ -810,8 +810,6 @@ public partial class MainWindow : Window
 
     private async Task CheckUpdateAsync()
     {
-        if (string.IsNullOrWhiteSpace(_settings.UpdateFeedUrl)) return;
-
         try
         {
             var result = await UpdateService.CheckAsync(_settings.UpdateFeedUrl, _updateCts.Token);
