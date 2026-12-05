@@ -53,6 +53,7 @@ public sealed class AppUpdateProgress
     public long Received { get; init; }
     public long Total { get; init; }
     public double BytesPerSecond { get; init; }
+    public double AverageBytesPerSecond { get; init; }
     public string Source { get; init; } = "";
     public int Attempt { get; init; }
     public int Attempts { get; init; }
@@ -66,11 +67,15 @@ public sealed class AppUpdateProgress
 public static class AppUpdateService
 {
     private const int CheckTimeoutSeconds = 6;
-    private const int DownloadIdleSeconds = 20;
-    private const int ChunkConcurrency = 8;
-    private const long MinChunkBytes = 4L * 1024 * 1024;
-    private const long MaxChunkBytes = 12L * 1024 * 1024;
+    private const int DownloadIdleSeconds = 8;
+    private const int ChunkConcurrency = 16;
+    private const int MaxChunkCount = 20;
+    private const long MinChunkBytes = 2L * 1024 * 1024;
+    private const long MaxChunkBytes = 8L * 1024 * 1024;
     private const long MultiPartThreshold = 4L * 1024 * 1024;
+    private const long MinChunkBytesPerSecond = 32L * 1024;
+    private const int ProbeBytes = 256 * 1024;
+    private const int ProbeTimeoutSeconds = 3;
 
     private static readonly HttpClient Http = CreateClient(TimeSpan.FromSeconds(CheckTimeoutSeconds));
     private static readonly HttpClient DownloadHttp = CreateClient(Timeout.InfiniteTimeSpan);
@@ -298,6 +303,7 @@ public static class AppUpdateService
         Received = patch.Size,
         Total = patch.Size,
         BytesPerSecond = 0,
+        AverageBytesPerSecond = 0,
         Source = "补丁已应用",
         Attempt = 1,
         Attempts = 1
@@ -350,6 +356,7 @@ public static class AppUpdateService
             Received = info.Size,
             Total = info.Size,
             BytesPerSecond = 0,
+            AverageBytesPerSecond = 0,
             Source = "本地缓存",
             Attempt = 1,
             Attempts = 1
@@ -388,11 +395,13 @@ public static class AppUpdateService
         if (urls.Count == 0) throw new InvalidOperationException("更新清单没有可用的 HTTPS 下载地址");
 
         Exception? lastError = null;
-        if (info.Size >= MultiPartThreshold)
+        var sources = await ProbeSourcesAsync(urls, ct);
+        var rangeSources = sources.Where(x => x.SupportsRange).ToList();
+        if (info.Size >= MultiPartThreshold && rangeSources.Count > 0)
         {
             try
             {
-                await DownloadSegmentedAsync(info, stagingDir, urls, progress, ct);
+                await DownloadSegmentedAsync(info, stagingDir, rangeSources, progress, ct);
                 if (IsPackageValid(Path.Combine(stagingDir, "package.zip"), info.Size, info.Sha256)) return;
             }
             catch (OperationCanceledException) { throw; }
@@ -404,7 +413,12 @@ public static class AppUpdateService
 
         try
         {
-            await DownloadSingleAsync(info, stagingDir, urls, progress, ct);
+            // 分段失败时优先走探测到的快源，再回退到清单里的全部 HTTPS 地址。
+            var fallbackUrls = sources.Select(x => x.Url)
+                .Concat(urls)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            await DownloadSingleAsync(info, stagingDir, fallbackUrls, progress, ct);
             if (IsPackageValid(Path.Combine(stagingDir, "package.zip"), info.Size, info.Sha256)) return;
         }
         catch (OperationCanceledException) { throw; }
@@ -417,16 +431,104 @@ public static class AppUpdateService
             "更新包下载失败：" + (lastError?.Message ?? "未知错误") + "，可以直接点「继续下载」从断点重试", lastError);
     }
 
+    /// <summary>同一个更新包里，每条线路的首次探测结果。按实测吞吐排序，避免把大分片交给慢镜像。</summary>
+    private sealed class DownloadSource
+    {
+        public string Url { get; init; } = "";
+        public bool SupportsRange { get; init; }
+        public double BytesPerSecond { get; init; }
+        public double LatencySeconds { get; init; }
+    }
+
+    private static async Task<List<DownloadSource>> ProbeSourcesAsync(IReadOnlyList<string> urls, CancellationToken ct)
+    {
+        var results = await Task.WhenAll(urls.Select(url => ProbeSourceAsync(url, ct)));
+        return results.Where(x => x != null)
+            .Select(x => x!)
+            .OrderByDescending(x => x.BytesPerSecond)
+            .ThenBy(x => x.LatencySeconds)
+            .ToList();
+    }
+
+    private static async Task<DownloadSource?> ProbeSourceAsync(string url, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(ProbeTimeoutSeconds));
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            using var request = NewRequest(url, 0, ProbeBytes - 1);
+            using var response = await DownloadHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            EnsureHttpsRedirect(response);
+            if (response.StatusCode == HttpStatusCode.OK)
+                return new DownloadSource { Url = url, SupportsRange = false, LatencySeconds = clock.Elapsed.TotalSeconds };
+            if (response.StatusCode != HttpStatusCode.PartialContent)
+                return null;
+
+            var contentRange = response.Content.Headers.ContentRange;
+            if (contentRange?.From != 0)
+                return null;
+
+            await using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
+            var buffer = new byte[64 * 1024];
+            long read = 0;
+            double firstByte = 0;
+            while (read < ProbeBytes)
+            {
+                int count;
+                try
+                {
+                    count = await input.ReadAsync(
+                        buffer.AsMemory(0, (int)Math.Min(buffer.Length, ProbeBytes - read)), timeout.Token);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                if (count <= 0) break;
+                if (firstByte <= 0) firstByte = clock.Elapsed.TotalSeconds;
+                read += count;
+            }
+
+            if (read < 64 * 1024) return null;
+            var seconds = Math.Max(clock.Elapsed.TotalSeconds - firstByte, 0.05);
+            return new DownloadSource
+            {
+                Url = url,
+                SupportsRange = true,
+                BytesPerSecond = read / seconds,
+                LatencySeconds = firstByte
+            };
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static IReadOnlyList<DownloadSource> SelectPrimarySources(IReadOnlyList<DownloadSource> sources)
+    {
+        // 只用实测最快的一条线路。把分片分散给“看起来差不多”的慢镜像，
+        // 结果往往是最后几个分片被最慢的线路拖住，进度长时间卡在 97%。
+        return sources.Count == 0 ? sources : new[] { sources[0] };
+    }
+
     private static async Task DownloadSegmentedAsync(
         AppUpdateInfo info,
         string stagingDir,
-        IReadOnlyList<string> urls,
+        IReadOnlyList<DownloadSource> sources,
         IProgress<AppUpdateProgress>? progress,
         CancellationToken ct)
     {
+        if (sources.Count == 0) throw new InvalidOperationException("没有支持 Range 的更新线路");
         var chunkDir = Path.Combine(stagingDir, ".chunks");
         var metaPath = Path.Combine(chunkDir, "meta.json");
-        var chunkSize = Math.Clamp(info.Size / 8, MinChunkBytes, MaxChunkBytes);
+        var chunkSize = Math.Clamp(info.Size / MaxChunkCount, MinChunkBytes, MaxChunkBytes);
         var count = (int)((info.Size + chunkSize - 1) / chunkSize);
 
         var meta = new ChunkMeta
@@ -470,7 +572,8 @@ public static class AppUpdateService
             }
         }
 
-        var state = new ProgressState(info.Size, received, progress);
+        using var state = new ProgressState(info.Size, received, progress);
+        var primarySources = SelectPrimarySources(sources);
         using var semaphore = new SemaphoreSlim(Math.Min(ChunkConcurrency, count));
         var tasks = new List<Task>(count);
         for (var i = 0; i < count; i++)
@@ -481,7 +584,8 @@ public static class AppUpdateService
                 await semaphore.WaitAsync(ct);
                 try
                 {
-                    await DownloadChunkWithRetryAsync(info, chunkDir, urls, index, chunkSize, count, state, ct);
+                    await DownloadChunkWithRetryAsync(info, chunkDir, primarySources, sources, index,
+                        chunkSize, count, state, ct);
                 }
                 finally
                 {
@@ -497,7 +601,8 @@ public static class AppUpdateService
     private static async Task DownloadChunkWithRetryAsync(
         AppUpdateInfo info,
         string chunkDir,
-        IReadOnlyList<string> urls,
+        IReadOnlyList<DownloadSource> primarySources,
+        IReadOnlyList<DownloadSource> sources,
         int index,
         long chunkSize,
         int count,
@@ -508,7 +613,7 @@ public static class AppUpdateService
         var expected = ChunkLength(info.Size, chunkSize, index, count);
         var start = (long)index * chunkSize;
         var end = start + expected - 1;
-        var attempts = Math.Max(4, urls.Count);
+        var attempts = Math.Max(4, sources.Count * 2);
 
         Exception? lastError = null;
         for (var attempt = 0; attempt < attempts; attempt++)
@@ -516,10 +621,14 @@ public static class AppUpdateService
             ct.ThrowIfCancellationRequested();
             if (File.Exists(path) && new FileInfo(path).Length == expected) return;
 
-            var url = urls[(index + attempt) % urls.Count];
+            // 第一次全部压到实测最快的线路上；失败后按吞吐排序轮换所有可用线路。
+            var source = attempt < primarySources.Count
+                ? primarySources[(index + attempt) % primarySources.Count]
+                : sources[(index + attempt) % sources.Count];
             try
             {
-                await DownloadChunkOnceAsync(url, path, start, end, expected, state, attempt + 1, attempts, ct);
+                await DownloadChunkOnceAsync(source.Url, path, start, end, expected, state,
+                    attempt + 1, attempts, ct);
                 if (new FileInfo(path).Length == expected) return;
                 lastError = new IOException("分片长度不完整");
             }
@@ -527,7 +636,7 @@ public static class AppUpdateService
             catch (Exception ex)
             {
                 lastError = ex;
-                try { await Task.Delay(250 * (attempt + 1), ct); } catch (OperationCanceledException) { throw; }
+                try { await Task.Delay(200 * (attempt + 1), ct); } catch (OperationCanceledException) { throw; }
             }
         }
 
@@ -567,7 +676,8 @@ public static class AppUpdateService
 
         await using var input = await response.Content.ReadAsStreamAsync(ct);
         await using var output = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.None, 81920, true);
-        await CopyWithIdleTimeoutAsync(input, output, expected - have, state, url, attempt, attempts, ct);
+        await CopyWithIdleTimeoutAsync(input, output, expected - have, state, url, attempt, attempts, ct,
+            MinChunkBytesPerSecond);
     }
 
     private static async Task DownloadSingleAsync(
@@ -603,7 +713,7 @@ public static class AppUpdateService
             }
 
             var have = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
-            var state = new ProgressState(total, have, progress);
+            using var state = new ProgressState(total, have, progress);
             var url = urls[attempt % urls.Count];
             try
             {
@@ -698,11 +808,14 @@ public static class AppUpdateService
         string source,
         int attempt,
         int attempts,
-        CancellationToken ct)
+        CancellationToken ct,
+        long minimumBytesPerSecond = 0)
     {
         using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var buffer = new byte[81920];
         long written = 0;
+        var rateClock = Stopwatch.StartNew();
+        long rateStart = 0;
         while (written < expected)
         {
             idle.CancelAfter(TimeSpan.FromSeconds(DownloadIdleSeconds));
@@ -720,6 +833,17 @@ public static class AppUpdateService
             await output.WriteAsync(buffer.AsMemory(0, read), ct);
             written += read;
             state.Add(read, source, attempt, attempts);
+
+            // 长时间只有几十 KB/s 的“假连接”比直接失败更拖时间；让它尽早换线路。
+            if (minimumBytesPerSecond > 0 && rateClock.Elapsed.TotalSeconds >= 3)
+            {
+                var elapsed = rateClock.Elapsed.TotalSeconds;
+                var rate = (written - rateStart) / elapsed;
+                if (rate < minimumBytesPerSecond)
+                    throw new TimeoutException($"当前线路速度过低（{rate / 1024:0} KB/s），正在切换");
+                rateStart = written;
+                rateClock.Restart();
+            }
         }
 
         if (written != expected)
@@ -1055,49 +1179,109 @@ public static class AppUpdateService
             ? value.GetString() ?? ""
             : "";
 
-    private sealed class ProgressState
+    /// <summary>
+    /// 更新下载进度。速度用滑动采样计算，不用“总量 / 启动至今”，
+    /// 否则续传或卡住后会出现显示速度远高于实际速度的问题。
+    /// </summary>
+    private sealed class ProgressState : IDisposable
     {
         private readonly long _total;
         private readonly IProgress<AppUpdateProgress>? _progress;
-        private long _received;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
-        private double _lastSeconds;
-        private long _lastReceived;
+        private readonly Timer? _heartbeat;
+        private readonly Queue<(double Time, long Bytes)> _window = new();
+        private readonly long _initialReceived;
+        private long _received;
+        private double _lastSampleSeconds;
+        private double _lastReportSeconds;
+        private double _speed;
+        private string _lastSource = "";
+        private int _lastAttempt;
+        private int _lastAttempts;
+        private bool _disposed;
 
         public ProgressState(long total, long received, IProgress<AppUpdateProgress>? progress)
         {
             _total = total;
             _received = received;
+            _initialReceived = received;
             _progress = progress;
-            _lastReceived = received;
+            if (_progress != null)
+                _heartbeat = new Timer(_ => Tick(), null, 500, 500);
         }
 
         public void Add(long bytes, string source, int attempt, int attempts)
         {
             if (_progress == null || bytes <= 0) return;
-            long received;
-            double seconds;
+            AppUpdateProgress? snapshot;
             lock (this)
             {
+                if (_disposed) return;
                 _received += bytes;
-                seconds = _clock.Elapsed.TotalSeconds;
-                if (seconds - _lastSeconds < 0.12 && _received < _total) return;
-                received = _received;
-                _lastSeconds = seconds;
-                _lastReceived = received;
+                _lastSource = source;
+                _lastAttempt = attempt;
+                _lastAttempts = attempts;
+                snapshot = BuildSnapshot(false, source, attempt, attempts);
+            }
+            if (snapshot != null) _progress.Report(snapshot);
+        }
+
+        private void Tick()
+        {
+            if (_progress == null) return;
+            AppUpdateProgress? snapshot;
+            lock (this)
+            {
+                if (_disposed) return;
+                snapshot = BuildSnapshot(true, _lastSource, _lastAttempt, _lastAttempts);
+            }
+            if (snapshot != null) _progress.Report(snapshot);
+        }
+
+        private AppUpdateProgress? BuildSnapshot(bool heartbeat, string source, int attempt, int attempts)
+        {
+            var now = _clock.Elapsed.TotalSeconds;
+            if (now - _lastSampleSeconds >= 0.2)
+            {
+                _window.Enqueue((now, _received));
+                while (_window.Count > 0 && now - _window.Peek().Time > 2.0)
+                    _window.Dequeue();
+
+                if (_window.Count >= 2)
+                {
+                    var first = _window.Peek();
+                    var seconds = now - first.Time;
+                    _speed = seconds > 0 ? (_received - first.Bytes) / seconds : 0;
+                }
+                else
+                {
+                    _speed = 0;
+                }
+                _lastSampleSeconds = now;
             }
 
-            var speed = seconds > 0 ? received / seconds : 0;
-            _progress.Report(new AppUpdateProgress
+            var interval = heartbeat ? 0.45 : 0.12;
+            if (now - _lastReportSeconds < interval && _received < _total) return null;
+            _lastReportSeconds = now;
+
+            var average = now > 0.05 ? (_received - _initialReceived) / now : 0;
+            return new AppUpdateProgress
             {
-                Fraction = _total > 0 ? Math.Clamp((double)received / _total, 0, 1) : 0,
-                Received = received,
+                Fraction = _total > 0 ? Math.Clamp((double)_received / _total, 0, 1) : 0,
+                Received = _received,
                 Total = _total,
-                BytesPerSecond = speed,
+                BytesPerSecond = Math.Max(0, _speed),
+                AverageBytesPerSecond = Math.Max(0, average),
                 Source = source,
                 Attempt = attempt,
                 Attempts = attempts
-            });
+            };
+        }
+
+        public void Dispose()
+        {
+            lock (this) _disposed = true;
+            _heartbeat?.Dispose();
         }
     }
 

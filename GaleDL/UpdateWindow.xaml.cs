@@ -135,7 +135,7 @@ public partial class UpdateWindow : Window
             else
             {
                 StatusText.Foreground = (Brush)FindResource("AccentTextBrush");
-                StatusText.Text = "发现新版本，将按多个镜像分段下载，失败会自动换源。";
+                StatusText.Text = "发现新版本，正在自动测速并选择最快线路。";
                 ActionBtn.Content = "下载并安装";
                 ActionBtn.IsEnabled = true;
             }
@@ -201,7 +201,7 @@ public partial class UpdateWindow : Window
         var progress = new Progress<AppUpdateProgress>(p =>
         {
             DownloadProgress.Value = p.Fraction * 100;
-            ProgressText.Text = $"{Format.Bytes(p.Received)} / {Format.Bytes(p.Total)} · {Format.Speed(p.BytesPerSecond)}";
+            ProgressText.Text = $"{Format.Bytes(p.Received)} / {Format.Bytes(p.Total)} · 当前 {Format.Speed(p.BytesPerSecond)} · 平均 {Format.Speed(p.AverageBytesPerSecond)}";
             if (p.Total > 0 && p.Received > 0)
                 StatusText.Text = usingPatch
                     ? $"正在下载补丁包…（{p.Attempt}/{p.Attempts}）"
