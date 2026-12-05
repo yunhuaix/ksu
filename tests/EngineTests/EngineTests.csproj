@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>EngineTests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../../GaleDL/Models/DownloadTask.cs" Link="Models/DownloadTask.cs" />
+    <Compile Include="../../GaleDL/Models/AppSettings.cs" Link="Models/AppSettings.cs" />
+    <Compile Include="../../GaleDL/Services/DownloadEngine.cs" Link="Services/DownloadEngine.cs" />
+    <Compile Include="../../GaleDL/Services/Aria2Service.cs" Link="Services/Aria2Service.cs" />
+    <Compile Include="../../GaleDL/Services/Aria2DownloadRunner.cs" Link="Services/Aria2DownloadRunner.cs" />
+    <Compile Include="../../GaleDL/Services/MirrorService.cs" Link="Services/MirrorService.cs" />
+    <Compile Include="../../GaleDL/Services/ConfigStore.cs" Link="Services/ConfigStore.cs" />
+    <Compile Include="../../GaleDL/Utils/Format.cs" Link="Utils/Format.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,169 @@
+<Window x:Class="GaleDL.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="设置" Width="640" Height="780"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgBrush}"
+        FontFamily="Microsoft YaHei UI, Segoe UI"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        TextOptions.TextFormattingMode="Display">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="0"
+                            GlassFrameThickness="0" CornerRadius="0"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <Style x:Key="Section" TargetType="Border">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="18" />
+            <Setter Property="Margin" Value="0,0,0,14" />
+        </Style>
+
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#64748B" />
+            <Setter Property="Margin" Value="4,0,0,9" />
+        </Style>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+            <Setter Property="Margin" Value="0,7,0,0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="64" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="72" />
+        </Grid.RowDefinitions>
+
+        <!-- 标题栏 -->
+        <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+            <Grid MouseLeftButtonDown="Header_MouseDown">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="22,0,0,0">
+                    <Border Width="34" Height="34" CornerRadius="10" Background="{StaticResource LogoGlowBrush}">
+                        <Image Source="Assets/app.png" Width="28" Height="28" Stretch="Uniform" />
+                    </Border>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="设置" FontSize="15" FontWeight="SemiBold" />
+                        <TextBlock Text="ksu · 下载与公告" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,1,0,0" />
+                    </StackPanel>
+                </StackPanel>
+                <Button HorizontalAlignment="Right" Style="{StaticResource CloseWinBtn}" Content="&#xE8BB;"
+                        Click="Cancel_Click" Margin="0,0,10,0" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <!-- 内容 -->
+        <ScrollViewer Grid.Row="1" Margin="26,18,26,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer.Resources>
+                <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
+            </ScrollViewer.Resources>
+
+            <StackPanel>
+                <TextBlock Text="下载" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <TextBlock Text="下载目录" Style="{StaticResource FieldLabel}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="DirBox" Style="{StaticResource DarkTextBox}" Height="40" VerticalContentAlignment="Center" />
+                            <Button Grid.Column="1" Content="浏览…" Style="{StaticResource GhostButton}" Padding="15,9"
+                                    Margin="8,0,0,0" Click="Browse_Click" />
+                        </Grid>
+
+                        <TextBlock Text="每个任务的连接数" Style="{StaticResource FieldLabel}" Margin="0,18,0,8" />
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="Thread8" Style="{StaticResource PillRadio}" Content="8" GroupName="Threads" />
+                            <RadioButton x:Name="Thread16" Style="{StaticResource PillRadio}" Content="16" GroupName="Threads" />
+                            <RadioButton x:Name="Thread32" Style="{StaticResource PillRadio}" Content="32" GroupName="Threads" />
+                            <RadioButton x:Name="Thread64" Style="{StaticResource PillRadio}" Content="64" GroupName="Threads" />
+                        </StackPanel>
+                        <TextBlock Text="每个分片走独立连接，多连接叠加带宽（类似 aria2）。GitHub 推荐 16 条；若遇到 403/429 可降到 8 条。" Style="{StaticResource Hint}" />
+
+                        <TextBlock Text="同时下载的任务数" Style="{StaticResource FieldLabel}" Margin="0,18,0,8" />
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="Concurrent1" Style="{StaticResource PillRadio}" Content="1" GroupName="Concurrent" />
+                            <RadioButton x:Name="Concurrent2" Style="{StaticResource PillRadio}" Content="2" GroupName="Concurrent" />
+                            <RadioButton x:Name="Concurrent3" Style="{StaticResource PillRadio}" Content="3" GroupName="Concurrent" />
+                            <RadioButton x:Name="Concurrent5" Style="{StaticResource PillRadio}" Content="5" GroupName="Concurrent" />
+                        </StackPanel>
+
+                        <CheckBox x:Name="Aria2Toggle" Style="{StaticResource ToggleSwitch}"
+                                  Content="优先使用 aria2 引擎" Margin="0,18,0,0" />
+                        <TextBlock x:Name="Aria2Hint" Style="{StaticResource Hint}" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="GitHub 加速" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <CheckBox x:Name="AccelerateToggle" Style="{StaticResource ToggleSwitch}"
+                                  Content="GitHub 下载链接自动走镜像加速" />
+                        <TextBlock Text="镜像地址（每行一个）" Style="{StaticResource FieldLabel}" Margin="0,16,0,8" />
+                        <TextBox x:Name="MirrorBox" Style="{StaticResource DarkTextBox}" Height="96"
+                                 AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
+                        <TextBlock Text="下载前会自动对各镜像测速，明显快于直连才启用；全部不可用时会回退直连。" Style="{StaticResource Hint}" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="体验" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <CheckBox x:Name="ClipboardToggle" Style="{StaticResource ToggleSwitch}"
+                                  Content="监听剪贴板里的下载链接" />
+                        <CheckBox x:Name="NotifyToggle" Style="{StaticResource ToggleSwitch}"
+                                  Content="下载完成后弹出通知" Margin="0,14,0,0" />
+                        <CheckBox x:Name="TrayToggle" Style="{StaticResource ToggleSwitch}"
+                                  Content="点击关闭时最小化到系统托盘" Margin="0,14,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="更新公告" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <TextBlock Text="远程公告地址（可留空）" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="UpdateBox" Style="{StaticResource DarkTextBox}" Height="40" VerticalContentAlignment="Center"
+                                 ToolTip="支持简单 JSON 或 GitHub Releases API" />
+                        <TextBlock Text="留空时只显示内置公告。可填 GitHub Releases API（如 https://api.github.com/repos/用户/仓库/releases/latest）或自定义 JSON。" Style="{StaticResource Hint}" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="设置只保存在本机，不会上传任何数据。便携版不会写入注册表。"
+                           FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="4,0,0,6" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- 底部按钮 -->
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+            <Grid Margin="26,0">
+                <TextBlock x:Name="VersionText" Text="ksu v1.3.0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Content="取消" Style="{StaticResource GhostButton}" Padding="22,9" Click="Cancel_Click" />
+                    <Button Content="保存" Width="108" Height="40" Style="{StaticResource PrimaryButton}"
+                            Margin="10,0,0,0" Click="Save_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

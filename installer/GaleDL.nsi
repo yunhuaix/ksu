@@ -1,0 +1,128 @@
+﻿Unicode true
+
+!include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "FileFunc.nsh"
+!insertmacro GetSize
+
+!define APP_NAME "ksu"
+!define APP_VERSION "1.3.0"
+!define APP_PUBLISHER "ksu"
+!define APP_EXE "ksu.exe"
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ksu"
+
+Name "${APP_NAME} ${APP_VERSION}"
+OutFile "..\release\ksu-${APP_VERSION}-Setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\ksu"
+InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
+RequestExecutionLevel user
+BrandingText "${APP_NAME} ${APP_VERSION} · 多线程下载"
+SetCompressor /SOLID lzma
+SetCompressorDictSize 64
+
+VIProductVersion "1.3.0.0"
+VIAddVersionKey "ProductName" "${APP_NAME}"
+VIAddVersionKey "FileDescription" "${APP_NAME} 安装程序"
+VIAddVersionKey "FileVersion" "${APP_VERSION}"
+VIAddVersionKey "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey "CompanyName" "${APP_PUBLISHER}"
+VIAddVersionKey "LegalCopyright" "© 2026 ksu"
+
+!define MUI_ICON "..\GaleDL\Assets\app.ico"
+!define MUI_UNICON "..\GaleDL\Assets\app.ico"
+!define MUI_ABORTWARNING
+!define MUI_WELCOMEFINISHPAGE_BITMAP "assets\welcome.bmp"
+
+!define MUI_WELCOMEPAGE_TITLE "欢迎安装 ksu"
+!define MUI_WELCOMEPAGE_TEXT "一个专注速度的 Windows 下载工具：$\r$\n$\r$\n  ·  多连接分段下载，跑满带宽$\r$\n  ·  断点续传，关掉再开也能接着下$\r$\n  ·  GitHub 镜像自动测速、择优加速$\r$\n  ·  可选 aria2-next 引擎，多源下载更快$\r$\n  ·  更新公告、剪贴板监听、托盘常驻$\r$\n$\r$\n安装到当前用户目录，不需要管理员权限。点击“下一步”继续。"
+
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
+!define MUI_FINISHPAGE_RUN_TEXT "立即启动 ksu"
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+
+!insertmacro MUI_LANGUAGE "SimpChinese"
+
+Function .onInit
+  SetShellVarContext current
+FunctionEnd
+
+Function un.onInit
+  SetShellVarContext current
+FunctionEnd
+
+Section "主程序" SecMain
+  SectionIn RO
+
+  ; 升级安装时先关掉正在运行的新旧版本
+  nsExec::Exec 'taskkill /IM ${APP_EXE} /F'
+  nsExec::Exec 'taskkill /IM GaleDL.exe /F'
+  nsExec::Exec 'taskkill /IM ksu-aria2c.exe /F'
+  nsExec::Exec 'taskkill /IM GaleDL-aria2c.exe /F'
+  Sleep 400
+
+  ; 从 1.2 的 GaleDL 覆盖升级时清理旧程序、快捷方式和卸载项
+  Delete "$SMPROGRAMS\GaleDL\疾风下载器.lnk"
+  RMDir "$SMPROGRAMS\GaleDL"
+  Delete "$DESKTOP\疾风下载器.lnk"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\GaleDL"
+  RMDir /r "$LOCALAPPDATA\Programs\GaleDL"
+
+  SetOutPath "$INSTDIR"
+  File "..\release\portable\ksu.exe"
+
+  SetOutPath "$INSTDIR\Engine"
+  File /r "..\release\portable\Engine\*.*"
+
+  SetOutPath "$INSTDIR"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+
+  CreateDirectory "$SMPROGRAMS\ksu"
+  CreateShortCut "$SMPROGRAMS\ksu\ksu.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+  CreateShortCut "$DESKTOP\ksu.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
+
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP_NAME}"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${APP_VERSION}"
+  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "${APP_PUBLISHER}"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE}"
+  WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
+  WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
+
+  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
+  IntFmt $0 "0x%08X" $0
+  WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" "$0"
+
+  SetOutPath "$INSTDIR"
+SectionEnd
+
+Section "Uninstall"
+  nsExec::Exec 'taskkill /IM ${APP_EXE} /F'
+  nsExec::Exec 'taskkill /IM ksu-aria2c.exe /F'
+  nsExec::Exec 'taskkill /IM GaleDL-aria2c.exe /F'
+  Sleep 400
+
+  Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir /r "$INSTDIR\Engine"
+
+  Delete "$SMPROGRAMS\ksu\ksu.lnk"
+  RMDir "$SMPROGRAMS\ksu"
+  Delete "$DESKTOP\ksu.lnk"
+
+  MessageBox MB_YESNO|MB_ICONQUESTION "是否同时删除 ksu 的配置和任务记录？$\r$\n$\r$\n已下载的文件不会被删除。" IDNO keepData
+    RMDir /r "$LOCALAPPDATA\ksu"
+  keepData:
+
+  RMDir /r "$LOCALAPPDATA\GaleDL"
+  DeleteRegKey HKCU "${UNINST_KEY}"
+  RMDir "$INSTDIR"
+SectionEnd

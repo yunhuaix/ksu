@@ -1,0 +1,14 @@
+# Build output
+**/bin/
+**/obj/
+release/
+
+# Visual Studio / Rider
+.vs/
+.idea/
+*.user
+*.suo
+
+# Local data
+data/
+*.log
