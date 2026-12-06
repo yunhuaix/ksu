@@ -439,6 +439,7 @@ public partial class MainWindow : Window
         _settings.MaxConcurrentTasks = s.MaxConcurrentTasks;
         _settings.UseAria2 = s.UseAria2;
         _settings.UpdateFeedUrl = s.UpdateFeedUrl;
+        _settings.LanTransferDir = s.LanTransferDir;
         _settings.GithubAcceleration = s.GithubAcceleration;
         _settings.Mirrors = new List<string>(s.Mirrors);
         _settings.ClipboardWatch = s.ClipboardWatch;
@@ -795,7 +796,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        _lanWindow = new LanTransferWindow(_settings.DownloadDir) { Owner = this };
+        _lanWindow = new LanTransferWindow(_settings.DownloadDir, _settings.LanTransferDir, path =>
+        {
+            _settings.LanTransferDir = path ?? "";
+            ConfigStore.SaveSettings(_settings);
+        }) { Owner = this };
         _lanWindow.Closed += (_, _) => _lanWindow = null;
         _lanWindow.Show();
     }

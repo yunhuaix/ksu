@@ -4,6 +4,9 @@ public class AppSettings
 {
     public string DownloadDir { get; set; } = "";
 
+    /// <summary>互传接收目录；留空时使用“下载目录\局域网互传”。</summary>
+    public string LanTransferDir { get; set; } = "";
+
     /// <summary>配置版本，用于旧配置迁移</summary>
     public int ConfigVersion { get; set; }
 

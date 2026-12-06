@@ -10,6 +10,7 @@ namespace GaleDL;
 public partial class SettingsWindow : Window
 {
     private readonly string _lastReadAnnouncementVersion;
+    private readonly string _lanTransferDir;
 
     public AppSettings? Result { get; private set; }
 
@@ -18,6 +19,7 @@ public partial class SettingsWindow : Window
         InitializeComponent();
 
         _lastReadAnnouncementVersion = draft.LastReadAnnouncementVersion;
+        _lanTransferDir = draft.LanTransferDir;
         var workArea = SystemParameters.WorkArea;
         MaxHeight = Math.Max(480, workArea.Height - 32);
         if (Height > MaxHeight) Height = MaxHeight;
@@ -136,6 +138,7 @@ public partial class SettingsWindow : Window
                                  Concurrent5.IsChecked == true ? 5 : 3,
             UseAria2 = Aria2Toggle.IsChecked == true,
             UpdateFeedUrl = UpdateBox.Text.Trim(),
+            LanTransferDir = _lanTransferDir,
             LastReadAnnouncementVersion = _lastReadAnnouncementVersion,
             GithubAcceleration = AccelerateToggle.IsChecked == true,
             Mirrors = mirrors,

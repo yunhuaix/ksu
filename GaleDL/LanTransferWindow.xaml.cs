@@ -8,20 +8,25 @@ using GaleDL.Services;
 using GaleDL.Utils;
 using Microsoft.Win32;
 using QRCoder;
+using Forms = System.Windows.Forms;
 
 namespace GaleDL;
 
 public partial class LanTransferWindow : Window
 {
     private readonly LanTransferService _service;
+    private readonly Action<string?>? _receiveDirectoryChanged;
     private bool _started;
 
-    public LanTransferWindow(string downloadDirectory)
+    public LanTransferWindow(string downloadDirectory, string? receiveDirectory = null,
+        Action<string?>? receiveDirectoryChanged = null)
     {
         InitializeComponent();
-        _service = new LanTransferService(downloadDirectory);
+        _receiveDirectoryChanged = receiveDirectoryChanged;
+        _service = new LanTransferService(downloadDirectory, receiveDirectory);
         _service.FilesChanged += OnFilesChanged;
         FolderText.Text = _service.ReceivedDirectory;
+        FolderText.ToolTip = _service.ReceivedDirectory;
         Loaded += async (_, _) => await StartAsync();
         Closed += async (_, _) =>
         {
@@ -167,6 +172,40 @@ public partial class LanTransferWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(this, ex.Message, "无法打开文件夹", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void ChangeFolder_Click(object sender, RoutedEventArgs e)
+    {
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = "选择互传接收目录",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true
+        };
+        if (Directory.Exists(_service.ReceivedDirectory))
+            dialog.SelectedPath = _service.ReceivedDirectory;
+        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+        ApplyReceivedDirectory(dialog.SelectedPath);
+    }
+
+    private void ResetFolder_Click(object sender, RoutedEventArgs e) => ApplyReceivedDirectory(null);
+
+    private void ApplyReceivedDirectory(string? path)
+    {
+        try
+        {
+            var resolved = _service.SetReceivedDirectory(path);
+            FolderText.Text = resolved;
+            FolderText.ToolTip = resolved;
+            _receiveDirectoryChanged?.Invoke(path == null ? null : resolved);
+            RefreshLists();
+            StatusText.Text = "接收目录已切换";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "无法使用这个目录：" + ex.Message, "接收目录",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

@@ -31,28 +31,23 @@ public sealed class LanTransferService : IAsyncDisposable
     private readonly List<string> _received = new();
     private WebApplication? _app;
     private IPAddress? _listenAddress;
+    private readonly string _defaultReceivedDirectory;
 
-    public LanTransferService(string downloadDirectory)
+    public LanTransferService(string downloadDirectory, string? receiveDirectory = null)
     {
         var root = string.IsNullOrWhiteSpace(downloadDirectory)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "ksu")
             : downloadDirectory;
-        ReceivedDirectory = Path.Combine(root, "局域网互传");
-        Directory.CreateDirectory(ReceivedDirectory);
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(ReceivedDirectory)
-                         .OrderByDescending(File.GetLastWriteTimeUtc))
-                _received.Add(file);
-        }
-        catch { }
+        _defaultReceivedDirectory = Path.Combine(root, "局域网互传");
+        ReceivedDirectory = ResolveReceivedDirectory(receiveDirectory);
+        EnsureReceivedDirectory();
         Token = NewToken();
     }
 
     public string Token { get; private set; }
     public int Port { get; private set; }
     public string BaseUrl { get; private set; } = "";
-    public string ReceivedDirectory { get; }
+    public string ReceivedDirectory { get; private set; }
     public bool IsRunning => _app != null;
     public string Url => IsRunning && _listenAddress != null
         ? $"http://{_listenAddress}:{Port}/?t={Token}"
@@ -158,6 +153,71 @@ public sealed class LanTransferService : IAsyncDisposable
     {
         lock (_gate) _received.Clear();
         FilesChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 切换接收目录。传 null/空串恢复为默认目录；切换只影响后续保存位置，不会重启监听或刷新二维码。
+    /// </summary>
+    public string SetReceivedDirectory(string? receiveDirectory)
+    {
+        var next = ResolveReceivedDirectory(receiveDirectory);
+        if (string.Equals(next, ReceivedDirectory, StringComparison.OrdinalIgnoreCase))
+            return ReceivedDirectory;
+
+        Directory.CreateDirectory(next);
+        lock (_gate)
+        {
+            ReceivedDirectory = next;
+            _received.Clear();
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(next)
+                             .OrderByDescending(File.GetLastWriteTimeUtc))
+                    _received.Add(file);
+            }
+            catch { }
+        }
+        FilesChanged?.Invoke();
+        return next;
+    }
+
+    private void EnsureReceivedDirectory()
+    {
+        try
+        {
+            Directory.CreateDirectory(ReceivedDirectory);
+        }
+        catch
+        {
+            // 自定义目录失效（U 盘拔出、权限被改）时回退默认目录，避免互传窗口打不开。
+            ReceivedDirectory = _defaultReceivedDirectory;
+            Directory.CreateDirectory(ReceivedDirectory);
+        }
+
+        lock (_gate)
+        {
+            _received.Clear();
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(ReceivedDirectory)
+                             .OrderByDescending(File.GetLastWriteTimeUtc))
+                    _received.Add(file);
+            }
+            catch { }
+        }
+    }
+
+    private string ResolveReceivedDirectory(string? receiveDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(receiveDirectory)) return _defaultReceivedDirectory;
+        try
+        {
+            return Path.GetFullPath(receiveDirectory.Trim());
+        }
+        catch
+        {
+            return _defaultReceivedDirectory;
+        }
     }
 
     public async ValueTask DisposeAsync()
