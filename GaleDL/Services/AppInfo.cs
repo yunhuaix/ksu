@@ -8,6 +8,9 @@ public static class AppInfo
     public const string Name = "ksu";
     public const string Tagline = "多线程下载 · 局域网互传";
 
+    /// <summary>作者 GitHub 主页，设置页“前往作者主页”统一使用这个地址。</summary>
+    public const string AuthorHomeUrl = "https://github.com/yunhuaix";
+
     public const string DefaultUpdateFeedUrl =
         "https://raw.githubusercontent.com/yunhuaix/ksu/main/latest.json";
 
@@ -28,7 +31,7 @@ public static class AppInfo
         get
         {
             var version = Assembly.GetExecutingAssembly().GetName().Version;
-            return version == null ? "1.6.4" : $"{version.Major}.{version.Minor}.{version.Build}";
+            return version == null ? "1.6.5" : $"{version.Major}.{version.Minor}.{version.Build}";
         }
     }
 

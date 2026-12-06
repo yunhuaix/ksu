@@ -1,125 +1,134 @@
 {
-  "version": "1.6.4",
+  "version": "1.6.5",
   "published_at": "2026-12-06",
-  "notes": "更新包下载体验优化：复用检查阶段的已验签清单，准备阶段显示脉冲进度，首个下载源成功后最多再等 0.8 秒开始，首批数据到达后显示百分比、大小和实时速度，校验阶段显示「正在校验更新包…」。",
-  "release_url": "https://github.com/yunhuaix/ksu/releases/tag/v1.6.4",
+  "notes": "设置页新增作者主页入口；新增「窗口与托盘」分区，可设置关闭窗口时是否进入系统托盘。安装版与便携版同步更新。",
+  "release_url": "https://github.com/yunhuaix/ksu/releases/tag/v1.6.5",
   "files": {
     "win64": {
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-portable-win-x64.zip",
-      "size": 80164682,
-      "sha256": "ed899a6694dbfdfb5a5018a51f2a65eebc2739db8404fae74de792eaa79a9751"
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-portable-win-x64.zip",
+      "size": 80158697,
+      "sha256": "77cd21eeee2d7b748f98759540f2acc9955e31d0e335aa1eba7e7ea76d270253"
     }
   },
   "patches": [
     {
       "from": "1.5.0",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.5.0.kspatch",
-      "size": 11990210,
-      "sha256": "ffa5e2938b41dfd469f45bea69ee4730300848284d367d7efca05bdaf340c1dc",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.5.0.kspatch",
+      "size": 11991045,
+      "sha256": "9cf1e70842da1542c23df4fae75487089919ad8d6de33a36f76e5fd0f40c2913",
       "source_sha256": "d1e124b6847487dc2d5ae4f446f968cd05f611ba196b693d3465054ac70cf43c",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     },
     {
       "from": "1.5.1",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.5.1.kspatch",
-      "size": 11985592,
-      "sha256": "647c3b3535da2667884ec6817559d3bc0f722f82224d72974236daa1a98e24d7",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.5.1.kspatch",
+      "size": 11986877,
+      "sha256": "44e9d54d9017da3662ebfefa4814cb73eadd624621482c3ddb128823db68bc66",
       "source_sha256": "61168e1e42fac2542328c04507b85805dcdf8842b9f169831d43fb3316718524",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     },
     {
       "from": "1.5.2",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.5.2.kspatch",
-      "size": 11985546,
-      "sha256": "58c00dcb33487b8738bec077efb2fcf578a39fa10c81ca6f18ac72c188aa9441",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.5.2.kspatch",
+      "size": 11986871,
+      "sha256": "bf445632fcc573b326a5da4bcd2d4d58d95820e94d0f4f292eb079e8d1248eb8",
       "source_sha256": "28b86b292bfd9cb347711ed9824073691af67d1c5bde67279cd1717efe4b1d95",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     },
     {
       "from": "1.5.3",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.5.3.kspatch",
-      "size": 11985206,
-      "sha256": "cb01ed4fdffe5f2cdccadc9ffb9920aa9e1d8c6caaa258396ba5c8825809f0a0",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.5.3.kspatch",
+      "size": 11986572,
+      "sha256": "f43c5dddf52dc2a9cdb8e556cc2410b3999eb27908a098d10d8af088eb37d84e",
       "source_sha256": "874259977b295e6f8d77867a46005ff5b971e09acbde57d6c77bb23dda48ef8d",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     },
     {
       "from": "1.5.4",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.5.4.kspatch",
-      "size": 11984037,
-      "sha256": "03396985ad930a0dd6da8af7e672cde42ba953bbe2f1935bd54c4ffba60c500f",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.5.4.kspatch",
+      "size": 11985870,
+      "sha256": "311cdd7dc80098523be93d4095aee0f24987ea65ce0d4c6f45b9b8c09447e172",
       "source_sha256": "3776f3f97a8d4ce0034c4b53165ca67aaf581dce2305622f15828b7f6e32a723",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     },
     {
       "from": "1.5.5",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.5.5.kspatch",
-      "size": 11981202,
-      "sha256": "323b9c21ff1c3e81e0e03136d348c670b8303fbce50b26aed208cf57b04de7aa",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.5.5.kspatch",
+      "size": 11982395,
+      "sha256": "1e9219391b13e72498a3dc0b8b8e4c1191d9771310f85634562a4dc70464f336",
       "source_sha256": "8ed7a80f9f61b5f629826c809cb7d6e117aa4eaa62e6ad86e1179ac28ad4d521",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     },
     {
       "from": "1.5.6",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.5.6.kspatch",
-      "size": 11986179,
-      "sha256": "12aaf38d662dac07fbf0bb2a8d927e6696162788818a269230e949b07b8f170a",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.5.6.kspatch",
+      "size": 11987311,
+      "sha256": "f5605cbfa2d5df0696b2c475706d3a1fe2e30938c77fbd6229a2a67c88eab923",
       "source_sha256": "70ddcf3f757f83ac539485102d5e912dc1a8c88749401f927c3968f2b9809ab4",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     },
     {
       "from": "1.5.7",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.5.7.kspatch",
-      "size": 11981144,
-      "sha256": "80b6ca14a0415fdc4ff65fdecb4bfc8750b6d6520b567125761e54b01a7333bd",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.5.7.kspatch",
+      "size": 11981977,
+      "sha256": "c711891a7769483d1d973e3836c0155b257297b550b1143dd967e83e8d712b0b",
       "source_sha256": "dcd8e5110805a9591fdf0575b29a26b84cee1dde15a2981ae17b1f5ed5492225",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     },
     {
       "from": "1.6.0",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.6.0.kspatch",
-      "size": 228126,
-      "sha256": "a8c3d1b92454f1bce4467b71cb5d5afacc0bfc23b33a135fa3d0c054be6b4efc",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.6.0.kspatch",
+      "size": 229414,
+      "sha256": "481182a70bced41a32f694bcc68c7ae7b3385a078f701e14f220c54af89443a4",
       "source_sha256": "a9d1317cfcc34e898cafa0dd04cf6fd566221e4c7bae0b5a18b7f5e312248555",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     },
     {
       "from": "1.6.1",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.6.1.kspatch",
-      "size": 222965,
-      "sha256": "160735d68eb2a19e7d42b1f4c5b549dbdbba865f1053021353fbe426acb0020b",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.6.1.kspatch",
+      "size": 223881,
+      "sha256": "70886c84f02e2cd9a905623a20244c06c24cd2a709737333a4a45317325c54d0",
       "source_sha256": "bc3be975d7a8c550ef4034519e2083a73cbeb2059d4957b82a0b5ec1dbdbc5e5",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     },
     {
       "from": "1.6.2",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.6.2.kspatch",
-      "size": 216735,
-      "sha256": "5ae85225177ce7d6802fe8510b0e7ba0d5c16804bd7848a98e2d9e67c972d0d9",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.6.2.kspatch",
+      "size": 218127,
+      "sha256": "beeb92794231d9fe9c67b714db3f5ac433321509a2225b8d97c3eecaef58d310",
       "source_sha256": "f80c2481270642c7e5558ec8631becbbd6f0edf13f1352150befac9efd4ac81d",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     },
     {
       "from": "1.6.3",
-      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.4/ksu-1.6.4-patch-from-1.6.3.kspatch",
-      "size": 209807,
-      "sha256": "f1c8a9cd4f2eabd1bd6b9f7b029a9a9697dcc3fa447848098d9deb8c776b0360",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.6.3.kspatch",
+      "size": 210653,
+      "sha256": "0feb9db85a7a3743c8cdc25a66fde9a0ea1972fc1d8270f0d474f50a11236b69",
       "source_sha256": "f26cf8b133b9543b39793dccbeff50367550a363894410062aec64ea02c1b430",
-      "target_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
-      "target_size": 173125384
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
+    },
+    {
+      "from": "1.6.4",
+      "url": "https://github.com/yunhuaix/ksu/releases/download/v1.6.5/ksu-1.6.5-patch-from-1.6.4.kspatch",
+      "size": 190345,
+      "sha256": "6ea1e6428845557366a3957f1e73ac90086553e910dd767e3773e76828c0762f",
+      "source_sha256": "5ff88537fba32812739467276c1d47b5bb4770a9741ebfc3cd298cd1d975f510",
+      "target_sha256": "b373a3404b332074c1d7a088614495f6fd268827e9e3c056544ec1121e96b0b3",
+      "target_size": 173129480
     }
   ],
   "signature_alg": "ES256",
-  "signature": "MEUCIDAGNQ8RniB8pKn2nmuq+He20uk9GWydMZsOpcpD+hy/AiEAizs0+du/k6GrV+kz+0NMkP2QHszOJVA53J23i3hlIQ4="
+  "signature": "MEUCIQC0IbczxwUJbK22rkk/3Wwu5EBTihRLc4ql9bMtzaHl5gIgFHmDqMMNSOMOi1vWx10Gg0gSKTducX7GuuW3VoR93f0="
 }

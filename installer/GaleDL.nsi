@@ -8,7 +8,7 @@ ManifestDPIAware true
 !insertmacro GetSize
 
 !define APP_NAME "ksu"
-!define APP_VERSION "1.6.4"
+!define APP_VERSION "1.6.5"
 !define APP_PUBLISHER "ksu"
 !define APP_EXE "ksu.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ksu"
@@ -21,7 +21,7 @@ RequestExecutionLevel user
 BrandingText "${APP_NAME} ${APP_VERSION} · 多线程下载"
 SetCompressor /SOLID zlib
 
-VIProductVersion "1.6.4.0"
+VIProductVersion "1.6.5.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "FileDescription" "${APP_NAME} 安装程序"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"

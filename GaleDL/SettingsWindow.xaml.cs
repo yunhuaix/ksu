@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -75,6 +76,28 @@ public partial class SettingsWindow : Window
     {
         var window = new UpdateWindow { Owner = this };
         window.ShowDialog();
+    }
+
+    private void OpenAuthorHome_Click(object sender, RoutedEventArgs e)
+        => OpenAuthorHome();
+
+    private void AuthorLink_RequestNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
+    {
+        e.Handled = true;
+        OpenAuthorHome();
+    }
+
+    private void OpenAuthorHome()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(AppInfo.AuthorHomeUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "无法打开作者主页：" + ex.Message, "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
