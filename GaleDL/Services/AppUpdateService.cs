@@ -304,7 +304,7 @@ public static class AppUpdateService
             await DownloadPackageAsync(info, stagingDir, progress, ct);
         }
 
-        ReportStage(progress, info, "正在校验安装包…");
+        ReportStage(progress, info, "正在校验更新包…");
         if (!await Task.Run(() => IsPackageValid(zipPath, info.Size, info.Sha256), ct))
             throw new InvalidOperationException("更新包校验失败，未写入安装目录");
 
@@ -345,6 +345,9 @@ public static class AppUpdateService
         {
             try { if (File.Exists(patchPath)) File.Delete(patchPath); } catch { }
             EnsureDiskSpace(stagingDir, Math.Max(patch.Size, patch.TargetSize));
+            ReportPreparing(progress, info, "正在连接更新服务器…");
+            await Task.Delay(80, ct);
+            ReportPreparing(progress, info, "正在选择下载源…");
             await DownloadPatchFileAsync(patch, stagingDir, progress, ct);
         }
 
@@ -411,6 +414,20 @@ public static class AppUpdateService
         }
     }
 
+    private static void ReportPreparing(IProgress<AppUpdateProgress>? progress, AppUpdateInfo info, string stage)
+    {
+        progress?.Report(new AppUpdateProgress
+        {
+            Fraction = 0,
+            Received = 0,
+            Total = info.Size,
+            Stage = stage,
+            Source = "准备",
+            Attempt = 1,
+            Attempts = 1
+        });
+    }
+
     private static void ReportStage(IProgress<AppUpdateProgress>? progress, AppUpdateInfo info, string stage)
     {
         progress?.Report(new AppUpdateProgress
@@ -467,7 +484,11 @@ public static class AppUpdateService
         if (urls.Count == 0) throw new InvalidOperationException("更新清单没有可用的 HTTPS 下载地址");
 
         Exception? lastError = null;
-        var sources = await ProbeSourcesAsync(urls, info.Size, ct);
+        ReportPreparing(progress, info, "正在连接更新服务器…");
+        // 让连接提示先显示一帧，再由探测阶段切换到“正在选择下载源…”。
+        await Task.Delay(80, ct);
+        // 具体“正在选择下载源…”由 ProbeSourcesAsync 在探测开始时上报，避免重复。
+        var sources = await ProbeSourcesAsync(urls, info.Size, progress, info, ct);
         var rangeSources = sources.Where(x => x.SupportsRange).ToList();
         if (info.Size >= MultiPartThreshold && rangeSources.Count > 0)
         {
@@ -512,20 +533,94 @@ public static class AppUpdateService
         public double LatencySeconds { get; init; }
     }
 
+    /// <summary>
+    /// 所有线路同时探测。首个成功线路出现后最多再收 0.8 秒的结果，
+    /// 然后取消剩余慢探测并开始下载；不等待每条线路的 6 秒超时。
+    /// </summary>
     private static async Task<List<DownloadSource>> ProbeSourcesAsync(
         IReadOnlyList<string> urls,
         long expectedTotal,
+        IProgress<AppUpdateProgress>? progress,
+        AppUpdateInfo info,
         CancellationToken ct)
     {
-        var results = await Task.WhenAll(urls.Select(url => ProbeSourceAsync(url, expectedTotal, ct)));
-        return results.Where(x => x != null)
-            .Select(x => x!)
+        var results = new List<DownloadSource>();
+        if (urls.Count == 0) return results;
+
+        progress?.Report(new AppUpdateProgress
+        {
+            Fraction = 0,
+            Received = 0,
+            Total = expectedTotal,
+            Stage = "正在选择下载源…",
+            Source = "探测",
+            Attempt = 1,
+            Attempts = 1
+        });
+
+        using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var pending = urls
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(url => ProbeSourceAsync(url, expectedTotal, probeCts.Token, ct))
+            .ToList();
+
+        DateTimeOffset? firstSuccessAt = null;
+        try
+        {
+            while (pending.Count > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                Task<DownloadSource?> completed;
+                if (firstSuccessAt == null)
+                {
+                    completed = await Task.WhenAny(pending);
+                }
+                else
+                {
+                    var remaining = TimeSpan.FromMilliseconds(800) -
+                                    (DateTimeOffset.UtcNow - firstSuccessAt.Value);
+                    if (remaining <= TimeSpan.Zero) break;
+                    var delay = Task.Delay(remaining, ct);
+                    var any = await Task.WhenAny(pending.Cast<Task>().Append(delay));
+                    if (any == delay) break;
+                    completed = (Task<DownloadSource?>)any;
+                }
+
+                pending.Remove(completed);
+                DownloadSource? source;
+                try
+                {
+                    source = await completed;
+                }
+                catch (OperationCanceledException)
+                {
+                    if (ct.IsCancellationRequested) throw;
+                    source = null;
+                }
+                catch
+                {
+                    source = null;
+                }
+
+                if (source == null) continue;
+                results.Add(source);
+                firstSuccessAt ??= DateTimeOffset.UtcNow;
+            }
+        }
+        finally
+        {
+            probeCts.Cancel();
+        }
+
+        ct.ThrowIfCancellationRequested();
+        return results
             .OrderByDescending(x => x.BytesPerSecond)
             .ThenBy(x => x.LatencySeconds)
             .ToList();
     }
 
-    private static async Task<DownloadSource?> ProbeSourceAsync(string url, long expectedTotal, CancellationToken ct)
+    private static async Task<DownloadSource?> ProbeSourceAsync(
+        string url, long expectedTotal, CancellationToken ct, CancellationToken outerCt)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(ProbeTimeoutSeconds));
@@ -542,9 +637,11 @@ public static class AppUpdateService
                 return null;
 
             var contentRange = response.Content.Headers.ContentRange;
-            if (contentRange?.From != 0 || contentRange.Length != probeLength ||
-                contentRange.To != probeLength - 1 ||
-                (expectedTotal > 0 && contentRange.Length != expectedTotal))
+            // Content-Range 的 Length 是文件总大小，不是本次探测返回的字节数。
+            // 这里同时校验探测段长度、起点和总大小，避免把代理错误页或整包响应当成可分段源。
+            if (contentRange?.From != 0 || contentRange.To != probeLength - 1 ||
+                (expectedTotal > 0 && contentRange.Length != expectedTotal) ||
+                contentRange.To - contentRange.From + 1 != probeLength)
                 return null;
 
             await using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
@@ -579,8 +676,9 @@ public static class AppUpdateService
                 LatencySeconds = firstByte
             };
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (!outerCt.IsCancellationRequested)
         {
+            // 首个成功线路已经出现，剩余探测被主动取消；这不是用户取消。
             return null;
         }
         catch

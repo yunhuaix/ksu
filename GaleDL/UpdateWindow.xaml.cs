@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using GaleDL.Services;
 using GaleDL.Utils;
 
@@ -16,6 +17,7 @@ public partial class UpdateWindow : Window
     private bool _usePatch;
     private string? _staging;
     private bool _busy;
+    private bool _pulseRunning;
 
     public UpdateWindow(string? feedUrl = null)
     {
@@ -66,7 +68,7 @@ public partial class UpdateWindow : Window
         ActionBtn.IsEnabled = false;
         LatestVersionText.Text = "—";
         PackageText.Text = "";
-        DownloadProgress.Visibility = Visibility.Collapsed;
+        StopPulse(false);
         DownloadProgress.Value = 0;
         ProgressText.Text = "";
         StatusText.Foreground = (Brush)FindResource("TextMutedBrush");
@@ -143,6 +145,7 @@ public partial class UpdateWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            StopPulse(DownloadProgress.Value > 0);
             StatusText.Foreground = (Brush)FindResource("DangerBrush");
             StatusText.Text = "检查失败：" + ex.Message;
         }
@@ -189,40 +192,71 @@ public partial class UpdateWindow : Window
         _cts = new CancellationTokenSource();
 
         SetBusy(true);
-        DownloadProgress.Visibility = Visibility.Visible;
         DownloadProgress.Value = 0;
-        ProgressText.Text = "准备下载…";
+        ProgressText.Text = "";
+        StartPulse();
         StatusText.Foreground = (Brush)FindResource("TextMutedBrush");
-        StatusText.Text = usingPatch ? "正在下载补丁包…" : "正在下载全量包…";
+        StatusText.Text = "正在准备下载…";
         ActionBtn.Content = "下载中…";
         ActionBtn.IsEnabled = false;
 
         var staging = AppUpdateService.GetStagingDir(_info.Version);
         var progress = new Progress<AppUpdateProgress>(p =>
         {
-            DownloadProgress.Value = p.Fraction * 100;
             if (!string.IsNullOrWhiteSpace(p.Stage))
             {
-                // 合并、校验、解压都在后台线程做，进度条不再冻结在 100%。
                 StatusText.Text = p.Stage;
-                ProgressText.Text = p.Stage;
+                if (p.Stage.Contains("校验", StringComparison.Ordinal) ||
+                    p.Stage.Contains("合并", StringComparison.Ordinal) ||
+                    p.Stage.Contains("清理", StringComparison.Ordinal) ||
+                    p.Stage.Contains("解压", StringComparison.Ordinal) ||
+                    p.Stage.Contains("应用补丁", StringComparison.Ordinal) ||
+                    p.Stage.Contains("准备安装", StringComparison.Ordinal))
+                {
+                    // 校验、合并、解压阶段进度条停在 100%，文字说明当前在做什么。
+                    StopPulse(true);
+                    DownloadProgress.Value = 100;
+                    ProgressText.Text = p.Stage;
+                }
+                else
+                {
+                    // 连接、探测、等待首批数据时使用脉冲，不再显示不动的 0%。
+                    StartPulse();
+                    ProgressText.Text = "";
+                }
                 return;
             }
+
+            // 首批数据到达前继续脉冲；64 KB 以内不显示 0.0%，避免看起来仍像卡死。
+            var firstDataThreshold = Math.Min(64L * 1024, p.Total);
+            if (p.Received < firstDataThreshold)
+            {
+                StartPulse();
+                ProgressText.Text = "";
+                return;
+            }
+
+            // 首批数据到达后切换为百分比、已下载大小和实时速度。
+            StopPulse(true);
+            DownloadProgress.Value = p.Fraction * 100;
             ProgressText.Text = $"{Format.Bytes(p.Received)} / {Format.Bytes(p.Total)} · 当前 {Format.Speed(p.BytesPerSecond)} · 平均 {Format.Speed(p.AverageBytesPerSecond)}";
-            if (p.Total > 0 && p.Received > 0)
-                StatusText.Text = usingPatch
-                    ? $"正在下载补丁包…（{p.Attempt}/{p.Attempts}）"
-                    : $"正在下载全量包…（{p.Attempt}/{p.Attempts}，多镜像分段）";
+            StatusText.Text = usingPatch
+                ? $"正在下载补丁包…（{p.Attempt}/{p.Attempts}）"
+                : $"正在下载全量包…（{p.Attempt}/{p.Attempts}，多镜像分段）";
         });
 
         try
         {
+            // 让“正在准备下载”先渲染一帧，再进入连接/探测阶段；总耗时只有几十毫秒。
+            await Task.Delay(80, _cts.Token);
             if (usingPatch)
                 await AppUpdateService.DownloadPatchAndStageAsync(_info, _patch!, staging, progress, _cts.Token);
             else
                 await AppUpdateService.DownloadAndStageAsync(_info, staging, progress, _cts.Token);
 
             _staging = staging;
+            StopPulse(true);
+            DownloadProgress.Value = 100;
             StatusText.Foreground = (Brush)FindResource("SuccessBrush");
             StatusText.Text = usingPatch
                 ? "补丁已应用并通过校验，重启后会自动替换旧版本。"
@@ -232,12 +266,14 @@ public partial class UpdateWindow : Window
         }
         catch (OperationCanceledException)
         {
+            StopPulse(DownloadProgress.Value > 0);
             StatusText.Text = "下载已暂停，未完成的文件已保留。";
             ProgressText.Text = "";
             ActionBtn.Content = (AppUpdateService.HasPartialDownload(staging) || AppUpdateService.HasPartialPatchDownload(staging)) ? "继续下载" : "下载并安装";
         }
         catch (Exception ex)
         {
+            StopPulse(DownloadProgress.Value > 0);
             StatusText.Foreground = (Brush)FindResource("DangerBrush");
             if (usingPatch)
             {
@@ -328,10 +364,36 @@ public partial class UpdateWindow : Window
         }
         catch (Exception ex)
         {
+            StopPulse(DownloadProgress.Value > 0);
             StatusText.Foreground = (Brush)FindResource("DangerBrush");
             StatusText.Text = "启动更新失败：" + ex.Message;
             ActionBtn.IsEnabled = true;
         }
+    }
+
+    private void StartPulse()
+    {
+        if (_pulseRunning) return;
+        _pulseRunning = true;
+        DownloadProgress.Visibility = Visibility.Collapsed;
+        PulseProgress.Visibility = Visibility.Visible;
+        var animation = new DoubleAnimation
+        {
+            From = -110,
+            To = 620,
+            Duration = TimeSpan.FromMilliseconds(1150),
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
+        };
+        PulseTranslate.BeginAnimation(TranslateTransform.XProperty, animation);
+    }
+
+    private void StopPulse(bool showProgress)
+    {
+        _pulseRunning = false;
+        PulseTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+        PulseProgress.Visibility = Visibility.Collapsed;
+        DownloadProgress.Visibility = showProgress ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SetBusy(bool busy)
