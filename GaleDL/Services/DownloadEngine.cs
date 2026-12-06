@@ -314,8 +314,11 @@ public sealed class DownloadEngine
         {
             task.Error = Friendly(ex);
             task.State = DownloadState.Failed;
-            // 下次重试重新解析地址（GitHub 签名链接可能已过期）
+            // 下次重试必须重新选源：旧 EffectiveUrl 可能是已经挂掉的镜像，
+            // 同时清掉 MirrorService 的 30 分钟缓存，避免再次选中同一条死线路。
             task.IsPrepared = false;
+            task.EffectiveUrl = "";
+            MirrorService.Invalidate(task.Url);
             SaveMeta(task);
         }
     }

@@ -207,7 +207,9 @@ public static class AppUpdateService
         {
             var text = await Http.GetStringAsync(AddCacheBuster(uri), timeout.Token);
             var info = Parse(text);
-            if (info == null || !info.IsUsable)
+            if (info == null)
+                return new AppUpdateCheck { Error = "更新清单无效或签名校验失败" };
+            if (!info.IsUsable)
                 return new AppUpdateCheck { Error = "更新清单缺少可用安装包" };
 
             return new AppUpdateCheck
@@ -1217,7 +1219,7 @@ public static class AppUpdateService
                 else long.TryParse(sizeEl.GetString(), out size);
             }
 
-            return new AppUpdateInfo
+            var info = new AppUpdateInfo
             {
                 Version = version,
                 PublishedAt = GetString(root, "published_at"),
@@ -1228,6 +1230,13 @@ public static class AppUpdateService
                 Sha256 = GetString(win, "sha256").Trim().ToLowerInvariant(),
                 Patches = ParsePatches(root)
             };
+
+            // 清单签名是更新链路的第一道边界：没有签名或签名不匹配时，
+            // 无论版本号多高都不进入候选。旧客户端会忽略 signature 字段。
+            if (!UpdateSignature.Verify(info, GetString(root, "signature")))
+                return null;
+
+            return info;
         }
         catch
         {

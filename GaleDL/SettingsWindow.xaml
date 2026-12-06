@@ -184,7 +184,7 @@
         <!-- 底部按钮 -->
         <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
             <Grid Margin="26,0">
-                <TextBlock x:Name="VersionText" Text="ksu v1.6.1" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="VersionText" Text="ksu v1.6.2" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Content="取消" Style="{StaticResource GhostButton}" Padding="22,9" Click="Cancel_Click" />
                     <Button Content="保存" Width="108" Height="40" Style="{StaticResource PrimaryButton}"

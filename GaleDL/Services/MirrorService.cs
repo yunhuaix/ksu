@@ -48,6 +48,13 @@ public static class MirrorService
             || host.EndsWith(".githubusercontent.com", StringComparison.Ordinal);
     }
 
+    /// <summary>清掉某个文件/仓库的选源缓存；下载失败重试时调用。</summary>
+    public static void Invalidate(string original)
+    {
+        if (string.IsNullOrWhiteSpace(original)) return;
+        Cache.TryRemove(CacheKey(original), out _);
+    }
+
     /// <summary>返回加速后的 URL；null 表示直连最快或无法加速。</summary>
     public static async Task<string?> PickFastestAsync(string original, IReadOnlyList<string> mirrors, CancellationToken ct)
     {

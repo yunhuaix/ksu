@@ -24,11 +24,13 @@ public sealed class LanTransferService : IAsyncDisposable
     private const int DefaultPort = 53317;
     private const int PortAttempts = 10;
     private const long MaxUploadBytes = 50L * 1024 * 1024 * 1024;
+    private const long MinFreeReserveBytes = 64L * 1024 * 1024;
 
     private readonly object _gate = new();
     private readonly Dictionary<string, SharedFile> _shared = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _received = new();
     private WebApplication? _app;
+    private IPAddress? _listenAddress;
 
     public LanTransferService(string downloadDirectory)
     {
@@ -52,7 +54,9 @@ public sealed class LanTransferService : IAsyncDisposable
     public string BaseUrl { get; private set; } = "";
     public string ReceivedDirectory { get; }
     public bool IsRunning => _app != null;
-    public string Url => IsRunning ? $"http://{LanAddress()}:{Port}/?t={Token}" : "";
+    public string Url => IsRunning && _listenAddress != null
+        ? $"http://{_listenAddress}:{Port}/?t={Token}"
+        : "";
 
     public event Action? FilesChanged;
 
@@ -83,11 +87,13 @@ public sealed class LanTransferService : IAsyncDisposable
             WebApplication? app = null;
             try
             {
-                app = BuildApp(port);
+                var listenAddress = ResolveListenAddress();
+                app = BuildApp(port, listenAddress);
                 await app.StartAsync(ct);
                 _app = app;
+                _listenAddress = listenAddress;
                 Port = port;
-                BaseUrl = BuildUrlForCurrentToken(port);
+                BaseUrl = BuildUrlForCurrentToken(port, listenAddress);
                 return;
             }
             catch (Exception ex) when (ex is IOException or SocketException or InvalidOperationException)
@@ -109,6 +115,8 @@ public sealed class LanTransferService : IAsyncDisposable
     {
         var app = _app;
         _app = null;
+        BaseUrl = "";
+        _listenAddress = null;
         if (app == null) return;
 
         try
@@ -126,6 +134,7 @@ public sealed class LanTransferService : IAsyncDisposable
     public string RotateToken()
     {
         Token = NewToken();
+        if (_listenAddress != null) BaseUrl = BuildUrlForCurrentToken(Port, _listenAddress);
         return Token;
     }
 
@@ -156,7 +165,7 @@ public sealed class LanTransferService : IAsyncDisposable
         await StopAsync();
     }
 
-    private WebApplication BuildApp(int port)
+    private WebApplication BuildApp(int port, IPAddress listenAddress)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
@@ -175,10 +184,22 @@ public sealed class LanTransferService : IAsyncDisposable
         {
             o.AddServerHeader = false;
             o.Limits.MaxRequestBodySize = MaxUploadBytes;
-            o.ListenAnyIP(port);
+            // 只绑定选中的私网地址；没有私网地址时退回 loopback，绝不监听 AnyIP。
+            o.Listen(listenAddress, port);
         });
 
         var app = builder.Build();
+
+        app.Use(async (ctx, next) =>
+        {
+            if (!IsAllowedRemote(ctx.Connection.RemoteIpAddress))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await ctx.Response.WriteAsync("仅允许当前局域网访问", ctx.RequestAborted);
+                return;
+            }
+            await next();
+        });
 
         app.MapGet("/", (HttpContext ctx) =>
         {
@@ -211,6 +232,13 @@ public sealed class LanTransferService : IAsyncDisposable
             if (!ctx.Request.HasFormContentType)
                 return Results.Json(new { ok = false, error = "请使用文件上传表单" }, statusCode: 400);
 
+            // Content-Length 可在读表单前先挡一次明显超出磁盘容量的请求；
+            // 无 Content-Length 的 chunked 上传在解析表单后再检查实际文件总大小。
+            var declaredLength = ctx.Request.ContentLength;
+            if (declaredLength is long declared && declared > 0 &&
+                GetAvailableFreeBytes(ReceivedDirectory) < declared + MinFreeReserveBytes)
+                return Results.Json(new { ok = false, error = "磁盘可用空间不足，已拒绝上传" }, statusCode: 507);
+
             IFormCollection form;
             try
             {
@@ -223,6 +251,11 @@ public sealed class LanTransferService : IAsyncDisposable
 
             if (form.Files.Count == 0)
                 return Results.Json(new { ok = false, error = "没有收到文件" }, statusCode: 400);
+
+            var uploadBytes = form.Files.Sum(file => file.Length);
+            if (uploadBytes > MaxUploadBytes ||
+                GetAvailableFreeBytes(ReceivedDirectory) < uploadBytes + MinFreeReserveBytes)
+                return Results.Json(new { ok = false, error = "磁盘可用空间不足，已拒绝上传" }, statusCode: 507);
 
             var saved = new List<object>();
             foreach (var file in form.Files)
@@ -278,7 +311,23 @@ public sealed class LanTransferService : IAsyncDisposable
             Encoding.UTF8.GetBytes(Token));
     }
 
-    private string BuildUrlForCurrentToken(int port) => $"http://{LanAddress()}:{port}/?t={Token}";
+    private string BuildUrlForCurrentToken(int port, IPAddress address) => $"http://{address}:{port}/?t={Token}";
+
+    private static IPAddress ResolveListenAddress()
+    {
+        var value = LanAddress();
+        return IPAddress.TryParse(value, out var address) &&
+               (IPAddress.IsLoopback(address) || IsPrivate(address))
+            ? address
+            : IPAddress.Loopback;
+    }
+
+    private static bool IsAllowedRemote(IPAddress? address)
+    {
+        if (address == null) return false;
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        return IPAddress.IsLoopback(address) || IsPrivate(address);
+    }
 
     private static string LanAddress()
     {
@@ -342,10 +391,24 @@ public sealed class LanTransferService : IAsyncDisposable
     private static string NewToken()
     {
         const string alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
-        Span<char> chars = stackalloc char[8];
+        Span<char> chars = stackalloc char[16];
         for (var i = 0; i < chars.Length; i++)
             chars[i] = alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)];
         return new string(chars);
+    }
+
+    private static long GetAvailableFreeBytes(string directory)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(directory));
+            if (string.IsNullOrWhiteSpace(root)) return long.MaxValue;
+            return new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch
+        {
+            return long.MaxValue;
+        }
     }
 
     private static string SafeFileName(string? name)

@@ -438,6 +438,7 @@ public partial class MainWindow : Window
         _settings.ThreadsPerTask = s.ThreadsPerTask;
         _settings.MaxConcurrentTasks = s.MaxConcurrentTasks;
         _settings.UseAria2 = s.UseAria2;
+        _settings.UpdateFeedUrl = s.UpdateFeedUrl;
         _settings.GithubAcceleration = s.GithubAcceleration;
         _settings.Mirrors = new List<string>(s.Mirrors);
         _settings.ClipboardWatch = s.ClipboardWatch;
